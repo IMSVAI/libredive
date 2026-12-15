@@ -1,0 +1,29 @@
+---
+import Base from "../layouts/Base.astro";
+import Platforms from "../components/Platforms.astro";
+import { dict, type Lang } from "../i18n";
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const t = dict[lang];
+const h = t.home;
+---
+
+<Base lang={lang} page="" title={"libredive — " + h.title} description={h.lead}>
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+        <h1>{h.title}</h1>
+        <p class="lead">{h.lead}</p>
+        <div class="agents">
+          <span class="agent-chip"><i class="sw-claude"></i>Claude Code</span>
+          <span class="agent-chip"><i class="sw-codex"></i>Codex</span>
+          <span class="agent-chip"><i class="sw-opencode"></i>OpenCode</span>
+          <span class="agent-chip"><i class="sw-antigravity"></i>Antigravity</span>
+        </div>
+      </div>
+      <Platforms lang={lang} />
+    </div>
+  </section>
+</Base>

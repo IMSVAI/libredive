@@ -1,0 +1,92 @@
+---
+import "../styles/site.css";
+import Header from "../components/Header.astro";
+import Footer from "../components/Footer.astro";
+import { dict, pathIn, type Lang } from "../i18n";
+
+interface Props {
+  lang: Lang;
+  page: "";
+  title: string;
+  description: string;
+  /** A page search engines should not keep, such as the 404 page. */
+  noindex?: boolean;
+}
+const { lang, page, title, description, noindex = false } = Astro.props;
+const site = "https://libredive.imsv.co.kr";
+const here = site + pathIn(lang, page);
+const t = dict[lang];
+---
+
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script is:inline>
+      try {
+        var savedTheme = localStorage.getItem("libredive-theme");
+        if (savedTheme === "light" || savedTheme === "dark") document.documentElement.dataset.theme = savedTheme;
+      } catch (_) {}
+    </script>
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {noindex && <meta name="robots" content="noindex" />}
+    <link rel="canonical" href={here} />
+    <link rel="alternate" hreflang="en" href={site + pathIn("en", page)} />
+    <link rel="alternate" hreflang="ko" href={site + pathIn("ko", page)} />
+    <link rel="alternate" hreflang="x-default" href={site + pathIn("en", page)} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={here} />
+    <meta property="og:locale" content={lang === "ko" ? "ko_KR" : "en_US"} />
+    <meta property="og:image" content={site + "/icon.png"} />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a0f1d" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/icon.png" />
+    <script is:inline>
+      (function () {
+        var theme = document.documentElement.dataset.theme;
+        if (!theme) return;
+        document.querySelectorAll('meta[name="theme-color"]').forEach(function (meta) {
+          meta.setAttribute("content", theme === "dark" ? "#0a0f1d" : "#ffffff");
+        });
+      })();
+    </script>
+    <script is:inline define:vars={{ lang, other: pathIn(lang === "en" ? "ko" : "en", page) }}>
+      // English is the default address. A visitor whose system prefers
+      // Korean goes to the Korean page once: only with no choice saved, not
+      // when coming from another page of this site, and never away from a
+      // Korean address someone linked to. Search engines see each page as it
+      // is. The footer's choice is saved and then always wins.
+      (function () {
+        try {
+          if (localStorage.getItem("libredive-lang")) return;
+          if (document.referrer && new URL(document.referrer).host === location.host) return;
+          if (/bot|crawl|spider|slurp/i.test(navigator.userAgent)) return;
+          var wanted = "";
+          var list = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ""];
+          for (var i = 0; i < list.length; i++) {
+            var primary = String(list[i]).toLowerCase().split("-")[0];
+            if (primary === "ko" || primary === "en") {
+              wanted = primary;
+              break;
+            }
+          }
+          if (lang === "en" && wanted === "ko") location.replace(other + location.hash);
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#main">{t.nav.skip}</a>
+    <Header lang={lang} page={page} />
+    <main id="main">
+      <slot />
+    </main>
+    <Footer lang={lang} page={page} />
+  </body>
+</html>

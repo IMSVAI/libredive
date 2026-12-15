@@ -1,0 +1,43 @@
+---
+import { dict, DOWNLOADS, type Lang } from "../i18n";
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const t = dict[lang].download;
+---
+
+<section class="platform" id="windows" data-os="win" aria-labelledby="dl-win">
+  <h3 id="dl-win">{t.win.name}</h3>
+  <p class="need">{t.win.need}</p>
+  <small>{t.win.run}</small>
+  <div class="buttons">
+    <div class="code">
+      <code>{DOWNLOADS.windows}</code>
+      <button type="button" data-copy={DOWNLOADS.windows} data-done={t.win.copied}>{t.win.copy}</button>
+    </div>
+  </div>
+  <details class="platform-help">
+    <summary class="btn btn-secondary btn-small">{t.win.help}</summary>
+    <div class="platform-alternatives">
+      <small>{t.win.alternative}</small>
+      <div class="platform-links">
+        <a href={DOWNLOADS.winX64}>{t.win.x64}</a>
+      </div>
+      <small>{t.win.unsigned}</small>
+    </div>
+  </details>
+</section>
+
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
+    button.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(button.dataset.copy || "");
+        const label = button.textContent;
+        button.textContent = button.dataset.done || "Copied";
+        setTimeout(() => (button.textContent = label), 1600);
+      } catch {}
+    });
+  }
+</script>
