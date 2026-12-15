@@ -141,9 +141,18 @@ func (s *stream) partial() error {
 		return nil
 	}
 	s.last = time.Now()
-	text, err := s.decode(s.audio)
-	if err != nil || text == "" {
+	text, err := s.transcript()
+	if err != nil {
 		return err
+	}
+	if text == "" {
+		// A later silence hypothesis invalidates a settled partial.
+		s.a.settled = false
+		s.a.previous = nil
+		if s.a.last == "" {
+			return nil
+		}
+		s.a = agreement{seq: s.a.seq}
 	}
 	s.a.update(text, len(s.audio))
 	return s.emit(frame{"type": "partial", "utteranceId": s.id, "seq": s.a.seq, "text": strings.TrimSpace(s.prefix + " " + text), "stable": strings.TrimSpace(s.prefix + " " + strings.Join(s.a.committed, " "))})
@@ -155,7 +164,11 @@ func (s *stream) finalText() (string, error) {
 	if len(s.audio) < bytesPerSecond/10 {
 		return "", nil
 	}
-	return s.decode(s.audio)
+	return s.transcript()
+}
+func (s *stream) transcript() (string, error) {
+	text, err := s.decode(s.audio)
+	return SpeechText(text), err
 }
 func (s *stream) finish(reason string) error {
 	if reason == "flush" {

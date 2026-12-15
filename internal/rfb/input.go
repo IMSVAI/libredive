@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 )
@@ -126,9 +127,55 @@ func (c *Client) Scroll(x, y int, direction string, amount int) error {
 	return c.write(b)
 }
 
+// Glide sends an eased path in framebuffer pixels. An absolute schedule
+// keeps writes and overlay updates from adding to each frame interval.
+func (c *Client) Glide(fx, fy, tx, ty int, progress func(int, int)) error {
+	if err := c.checkPoint(fx, fy); err != nil {
+		return err
+	}
+	if err := c.checkPoint(tx, ty); err != nil {
+		return err
+	}
+	distance := math.Hypot(float64(tx-fx), float64(ty-fy))
+	if distance == 0 {
+		if err := c.Move(tx, ty); err != nil {
+			return err
+		}
+		if progress != nil {
+			progress(tx, ty)
+		}
+		return nil
+	}
+	frames := 9 + min(9, int(math.Round(distance/160)))
+	return c.path(fx, fy, tx, ty, 0, frames, time.Second*time.Duration(frames)/60, progress)
+}
+
+func (c *Client) path(fx, fy, tx, ty int, mask byte, steps int, duration time.Duration, progress func(int, int)) error {
+	start := time.Now()
+	for i := 1; i <= steps; i++ {
+		t := float64(i) / float64(steps)
+		t = t * t * (3 - 2*t)
+		x := fx + int(math.Round(float64(tx-fx)*t))
+		y := fy + int(math.Round(float64(ty-fy)*t))
+		time.Sleep(time.Until(start.Add(duration * time.Duration(i) / time.Duration(steps))))
+		if err := c.write(pointerEvent(nil, x, y, mask)); err != nil {
+			return err
+		}
+		if progress != nil {
+			progress(x, y)
+		}
+	}
+	return nil
+}
+
 // Drag presses button at from, moves to to in steps over duration, and
 // releases it there.
 func (c *Client) Drag(fx, fy, tx, ty int, button byte, steps int, duration time.Duration) error {
+	return c.DragWithProgress(fx, fy, tx, ty, button, steps, duration, nil)
+}
+
+// DragWithProgress reports each successfully written position while dragging.
+func (c *Client) DragWithProgress(fx, fy, tx, ty int, button byte, steps int, duration time.Duration, progress func(int, int)) error {
 	if err := c.checkPoint(fx, fy); err != nil {
 		return err
 	}
@@ -141,18 +188,12 @@ func (c *Client) Drag(fx, fy, tx, ty int, button byte, steps int, duration time.
 	if steps > 200 {
 		steps = 200
 	}
-	gap := duration / time.Duration(steps)
 	if err := c.write(pointerEvent(pointerEvent(nil, fx, fy, 0), fx, fy, button)); err != nil {
 		return err
 	}
 	time.Sleep(50 * time.Millisecond)
-	for i := 1; i <= steps; i++ {
-		x := fx + (tx-fx)*i/steps
-		y := fy + (ty-fy)*i/steps
-		if err := c.write(pointerEvent(nil, x, y, button)); err != nil {
-			return err
-		}
-		time.Sleep(gap)
+	if err := c.path(fx, fy, tx, ty, button, steps, duration, progress); err != nil {
+		return err
 	}
 	time.Sleep(50 * time.Millisecond)
 	return c.write(pointerEvent(nil, tx, ty, 0))

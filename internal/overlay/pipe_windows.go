@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+	"unsafe"
 
 	"github.com/Microsoft/go-winio"
 	"golang.org/x/sys/windows"
@@ -27,7 +28,7 @@ func (e Event) Valid() bool {
 	switch e.Action {
 	case "show_message":
 		switch e.Position {
-		case "top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right":
+		case "top-left", "top-center", "top-right", "left-center", "center", "right-center", "bottom-left", "bottom-center", "bottom-right":
 		default:
 			return false
 		}
@@ -97,6 +98,15 @@ func Listen(dir string, fn func(Event) bool) (func(), error) {
 			os.Remove(file)
 		}
 	}, nil
+}
+
+// Pointer returns the initial physical cursor location in framebuffer pixels.
+func Pointer(w, h int) (int, int, bool) {
+	var pt struct{ X, Y int32 }
+	ok, _, _ := windows.NewLazySystemDLL("user32.dll").NewProc("GetPhysicalCursorPos").Call(uintptr(unsafe.Pointer(&pt)))
+	ox, oy := (Event{Width: w, Height: h}).Physical()
+	x, y := int(pt.X)-ox, int(pt.Y)-oy
+	return x, y, ok != 0 && x >= 0 && y >= 0 && x < w && y < h
 }
 
 // RFB begins at (0,0). A primary-only capture has no virtual offset.

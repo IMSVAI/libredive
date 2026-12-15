@@ -21,7 +21,44 @@ import (
 	"golang.org/x/image/draw"
 )
 
-type desktop struct{ c *rfb.Client }
+type desktop struct {
+	c    *rfb.Client
+	last overlay.Event
+}
+
+// Keep one outstanding overlay position. A busy GUI must never delay VNC
+// button release or build up a queue of obsolete animation frames.
+func (d *desktop) pointer(w, h int) (func(int, int, string), func()) {
+	dir := stateDir()
+	pending := make(chan overlay.Event, 1)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for ev := range pending {
+			overlay.Notify(dir, ev)
+		}
+	}()
+	return func(x, y int, action string) {
+		d.last = overlay.Event{X: x, Y: y, Width: w, Height: h, Action: action}
+		select {
+		case <-pending:
+		default:
+		}
+		pending <- d.last
+	}, func() { close(pending); <-done }
+}
+
+func (d *desktop) approach(w, h, x, y int, notify func(int, int, string)) error {
+	fx, fy := d.last.X, d.last.Y
+	if d.last.Width != w || d.last.Height != h {
+		var ok bool
+		fx, fy, ok = overlay.Pointer(w, h)
+		if !ok {
+			fx, fy = x, y
+		}
+	}
+	return d.c.Glide(fx, fy, x, y, func(px, py int) { notify(px, py, "move") })
+}
 
 func stateDir() string {
 	if dir := os.Getenv("LIBREDIVE_STATE"); dir != "" {
@@ -143,13 +180,8 @@ func (d *desktop) call(name string, a object) ([]object, error) {
 		if e != nil {
 			return nil, e
 		}
-		switch name {
-		case "move":
-			err = c.Move(x, y)
-		case "scroll":
-			err = c.Scroll(x, y, a["direction"].(string), integer(a, "amount", 3))
-		case "click":
-			var modifiers []uint32
+		var modifiers []uint32
+		if name == "click" {
 			mods, _ := a["modifiers"].([]any)
 			for _, mod := range mods {
 				k, e := keys.Chord(mod.(string))
@@ -158,10 +190,18 @@ func (d *desktop) call(name string, a object) ([]object, error) {
 				}
 				modifiers = append(modifiers, k...)
 			}
-			err = c.Click(x, y, button, integer(a, "count", 1), modifiers)
 		}
-		if err == nil {
-			overlay.Notify(stateDir(), overlay.Event{X: x, Y: y, Width: w, Height: h, Action: name})
+		notify, finish := d.pointer(w, h)
+		defer finish()
+		if err = d.approach(w, h, x, y, notify); err == nil && name != "move" {
+			if name == "scroll" {
+				err = c.Scroll(x, y, a["direction"].(string), integer(a, "amount", 3))
+			} else {
+				err = c.Click(x, y, button, integer(a, "count", 1), modifiers)
+			}
+			if err == nil {
+				notify(x, y, name)
+			}
 		}
 	case "drag":
 		x, y, e := point(a["from"].(object), w, h)
@@ -172,9 +212,12 @@ func (d *desktop) call(name string, a object) ([]object, error) {
 		if e != nil {
 			return nil, e
 		}
-		err = c.Drag(x, y, tx, ty, button, integer(a, "steps", 20), time.Duration(integer(a, "duration_ms", 400))*time.Millisecond)
-		if err == nil {
-			overlay.Notify(stateDir(), overlay.Event{X: tx, Y: ty, Width: w, Height: h, Action: name})
+		notify, finish := d.pointer(w, h)
+		defer finish()
+		if err = d.approach(w, h, x, y, notify); err == nil {
+			duration := integer(a, "duration_ms", 400)
+			steps := integer(a, "steps", max(1, (duration*60+500)/1000))
+			err = c.DragWithProgress(x, y, tx, ty, button, steps, time.Duration(duration)*time.Millisecond, func(px, py int) { notify(px, py, "drag") })
 		}
 	case "press_key":
 		k, e := keys.Chord(a["keys"].(string))

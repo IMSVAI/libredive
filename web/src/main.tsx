@@ -138,6 +138,16 @@ function Workspace({appearance,ready,general}:{general?:Instance;appearance:Retu
  const voice=useDictation(prompt,setPrompt,settings||!name?"":name+"-"+generation,active?.state==="running",tools,async text=>{
    await act("turns",{text,stt:true,interrupt:true});
  });
+ const voiceReplies=useRef<Update[]>([]);
+ useEffect(()=>{
+   const batch=voiceReplies.current.splice(0);
+   if(voice.status!=="listening")return;
+   const bridge=(window as Window & {chrome?:{webview?:{postMessage:(s:string)=>void}}}).chrome?.webview;
+   for(const e of batch){
+     const reply={id:String(e.id||e.sequence),text:e.text,delta:e.type==="delta"};
+     bridge?.postMessage(JSON.stringify({method:"voiceReply",value:sessionStorage.token+"|"+JSON.stringify(reply)}));
+   }
+ },[messages,voice.status]);
  const dictating=voice.status!=="idle";
  useEffect(()=>{
    const activity=new VoiceActivity();
@@ -184,6 +194,7 @@ function Workspace({appearance,ready,general}:{general?:Instance;appearance:Retu
                }
                if(!e.text)continue;
              }
+             if(!e.replay && (e.type==="delta"||e.type==="assistant") && e.text)voiceReplies.current.push(e);
              batch.push(e);
            }
            // Promote only new messages, once per streamed response, never on history replay.

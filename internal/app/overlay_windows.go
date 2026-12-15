@@ -137,6 +137,17 @@ func (v *appView) overlays(dpi int, start string, b Backend) func() {
 			restore()
 		})
 	})
+	v.bindings["voiceReply"] = func(value string) {
+		key, data, found := strings.Cut(value, "|")
+		var r struct {
+			ID, Text string
+			Delta    bool
+		}
+		if !found || key != token || token == "" || json.Unmarshal([]byte(data), &r) != nil {
+			return
+		}
+		v.Dispatch(func() { board.reply(r.ID, r.Text, r.Delta) })
+	}
 	v.bindings["voice"] = func(value string) {
 		key, data, found := strings.Cut(value, "|")
 		var state voiceState

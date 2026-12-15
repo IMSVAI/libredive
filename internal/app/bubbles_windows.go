@@ -23,13 +23,14 @@ type bubbleBoard struct {
 	timer   *time.Timer
 }
 type bubble struct {
+	replyID string
 	window  *overlay
 	expires time.Time
 }
 
 func validAnchor(a string) bool {
 	switch a {
-	case "top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right":
+	case "left-center", "right-center", "center", "top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right":
 		return true
 	}
 	return false
@@ -50,6 +51,36 @@ func (b *bubbleBoard) accept(text, anchor string) bool {
 	return true
 }
 func (b *bubbleBoard) add(text, anchor string) {
+	b.put(text, anchor, "")
+}
+func (b *bubbleBoard) reply(id, text string, delta bool) {
+	if !b.enabled.Load() || id == "" || text == "" {
+		return
+	}
+	const anchor = "right-center"
+	for _, m := range b.stacks[anchor] {
+		if m.replyID == id {
+			if delta {
+				text = m.window.text + text
+			}
+			m.window.text = shortReply(text)
+			m.expires = time.Now().Add(bubbleDuration(m.window.text))
+			b.update()
+			return
+		}
+	}
+	if strings.TrimSpace(text) != "" {
+		b.put(shortReply(text), anchor, id)
+	}
+}
+func shortReply(text string) string {
+	r := []rune(strings.ReplaceAll(text, "\x00", ""))
+	if len(r) > 240 {
+		return string(r[:239]) + "…"
+	}
+	return string(r)
+}
+func (b *bubbleBoard) put(text, anchor, id string) {
 	stack := b.stacks[anchor]
 	if len(stack) == 3 {
 		b.recycle(stack[0])
@@ -67,7 +98,7 @@ func (b *bubbleBoard) add(text, anchor string) {
 		}
 	}
 	o.text = text
-	b.stacks[anchor] = append(stack, &bubble{window: o, expires: time.Now().Add(bubbleDuration(text))})
+	b.stacks[anchor] = append(stack, &bubble{replyID: id, window: o, expires: time.Now().Add(bubbleDuration(text))})
 	b.update()
 }
 func (b *bubbleBoard) recycle(m *bubble) {
@@ -154,20 +185,35 @@ func (b *bubbleBoard) layout(anchor string, stack []*bubble, work winRect) {
 	if anchor == "top-center" {
 		y += 168 * b.dpi / 96
 	}
+	middle := anchor == "left-center" || anchor == "right-center" || anchor == "center"
+	sizes := make([][2]int, len(stack))
+	total := -gap
+	for i, m := range stack {
+		w, h := m.window.measure(min(420*b.dpi/96, width/3-2*pad))
+		if middle {
+			// Bound the stack and let DrawText ellipsize overflowing replies.
+			h = min(h, min(122*b.dpi/96, (int(work.Bottom-work.Top)-2*pad-2*gap)/3))
+		}
+		sizes[i] = [2]int{w, h}
+		total += h + gap
+	}
+	if middle {
+		y = (int(work.Bottom-work.Top) - total) / 2
+	}
 	for i := len(stack) - 1; i >= 0; i-- {
-		o := stack[i].window
-		w, h := o.measure(min(420*b.dpi/96, width/3-2*pad))
+		w, h := sizes[i][0], sizes[i][1]
 		x := pad
-		if strings.HasSuffix(anchor, "center") {
+		switch anchor {
+		case "center", "top-center", "bottom-center":
 			x = (width - w) / 2
-		} else if strings.HasSuffix(anchor, "right") {
+		case "right-center", "top-right", "bottom-right":
 			x = width - pad - w
 		}
 		top := int(work.Top) + y
 		if strings.HasPrefix(anchor, "bottom") {
 			top = int(work.Bottom) - y - h
 		}
-		o.showAt(int(work.Left)+x, top, w, h)
+		stack[i].window.showAt(int(work.Left)+x, top, w, h)
 		y += h + gap
 	}
 }

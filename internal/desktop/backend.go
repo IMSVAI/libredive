@@ -18,6 +18,7 @@ import (
 	"github.com/IMSVAI/libredive/internal/agents"
 	"github.com/IMSVAI/libredive/internal/app"
 	"github.com/IMSVAI/libredive/internal/paddock"
+	"github.com/IMSVAI/libredive/internal/whisper"
 )
 
 func (b *Backend) ReadyAgents() []string {
@@ -248,6 +249,9 @@ type object = map[string]any
 
 func prompt(q app.Request) ([]object, error) {
 	var parts []object
+	if q.STT {
+		q.Text = whisper.SpeechText(q.Text)
+	}
 	if q.Text != "" {
 		if q.STT {
 			q.Text = "[STT] " + q.Text
@@ -299,6 +303,9 @@ func (b *Backend) Do(ctx context.Context, name, action string, q app.Request) (a
 		if err == nil {
 			if !r.Channel {
 				r.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
+			}
+			if q.STT {
+				q.Text = whisper.SpeechText(q.Text)
 			}
 			text := []rune(q.Text)
 			r.Preview = string(text[:min(len(text), 100)])

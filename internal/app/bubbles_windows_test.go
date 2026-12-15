@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 func TestBubbleBoard(t *testing.T) {
@@ -20,7 +21,7 @@ func TestBubbleBoard(t *testing.T) {
 	if board.accept("", "top-right") || board.accept("message", "wrong") {
 		t.Fatal("bad message accepted")
 	}
-	for _, name := range []string{"top-left", "top-center", "top-right", "bottom-left", a, "bottom-right"} {
+	for _, name := range []string{"left-center", "right-center", "center", "top-left", "top-center", "top-right", "bottom-left", a, "bottom-right"} {
 		if !validAnchor(name) {
 			t.Fatal(name)
 		}
@@ -51,6 +52,34 @@ func TestBubbleBoard(t *testing.T) {
 	board.state(true, true)
 	if len(board.stacks) != 0 {
 		t.Fatal("next activity must clear idle bubbles")
+	}
+	board.reply("1", "hello", true)
+	board.reply("1", " world", true)
+	board.reply("2", strings.Repeat("가", 300), false)
+	replies := board.stacks["right-center"]
+	if len(replies) != 2 || replies[0].window.text != "hello world" || len([]rune(replies[1].window.text)) != 240 {
+		t.Fatal("reply merge or cap")
+	}
+	for _, anchor := range []string{"left-center", "center", "right-center"} {
+		work := winRect{Left: -5000, Right: -3800, Top: -3000, Bottom: -2200}
+		board.layout(anchor, replies, work)
+		var rects [2]winRect
+		for i, m := range replies {
+			ok, _, _ := user32.NewProc("GetWindowRect").Call(m.window.hwnd, uintptr(unsafe.Pointer(&rects[i])))
+			if ok == 0 {
+				t.Fatal("missing window")
+			}
+			r := rects[i]
+			if anchor == "left-center" && r.Left != work.Left+16 || anchor == "right-center" && r.Right != work.Right-16 || anchor == "center" && (r.Left+r.Right-work.Left-work.Right > 1 || r.Left+r.Right-work.Left-work.Right < -1) {
+				t.Fatal(anchor, r)
+			}
+		}
+		if gap := rects[0].Top - rects[1].Bottom; gap != 10 {
+			t.Fatal("gap", gap)
+		}
+		if diff := rects[1].Top + rects[0].Bottom - work.Top - work.Bottom; diff < -1 || diff > 1 {
+			t.Fatal("center", diff)
+		}
 	}
 	board.add("hello", a)
 	board.state(false, false)

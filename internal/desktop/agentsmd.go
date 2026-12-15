@@ -17,8 +17,8 @@ const guide = markerBegin + `
 
 A message marked [STT] came from speech recognition. The user may be working in another window and unable to see this chat. In voice mode, use show_message(text, position) to show important questions, progress, and results on the desktop.
 
-1. Take a screenshot first. Look at the top and bottom edges and choose the position covering the least readable content. Avoid text, controls, and the user's current work.
-2. Pick one of top-left, top-center, top-right, bottom-left, bottom-center, or bottom-right. For example, if the lower left is clear, call show_message("The export is ready.", "bottom-left").
+1. Take a screenshot first. Check all nine positions and choose the position covering the least readable content. Avoid text, controls, and the user's current work.
+2. Pick one of top-left, top-center, top-right, left-center, center, right-center, bottom-left, bottom-center, or bottom-right. For example, if the lower left is clear, call show_message("The export is ready.", "bottom-left").
 3. Keep each message brief, at most 160 characters. Several messages can stack. Leave the full answer in chat. If voice mode has ended, continue in chat.
 
 ` + markerEnd + "\n"
