@@ -87,12 +87,7 @@ func New(stateDir string, quit func()) *Updater {
 		if _, err = os.Stat(filepath.Join(filepath.Dir(self), ".libredive-files.json")); err != nil {
 			return err
 		}
-		cmd := exec.Command(path, "--update", strconv.Itoa(os.Getpid()))
-		if err = cmd.Start(); err != nil {
-			return err
-		}
-		_ = cmd.Process.Release()
-		return nil
+		return startSetup(exec.Command(path, "--update-ready", strconv.Itoa(os.Getpid())))
 	}
 	return u
 }
@@ -373,4 +368,40 @@ func (u *Updater) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = http.NewResponseController(w).Flush()
 		go quit()
 	}
+}
+
+// The setup must accept the request before the desktop exits. A closed pipe,
+// malformed greeting or timeout leaves the running app intact.
+func startSetup(cmd *exec.Cmd) error {
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	defer reader.Close()
+	cmd.Stdout = writer
+	err = cmd.Start()
+	writer.Close()
+	if err != nil {
+		return err
+	}
+	ready := make(chan error, 1)
+	go func() {
+		var b [6]byte
+		_, err := io.ReadFull(reader, b[:])
+		if err == nil && string(b[:]) != "READY\n" {
+			err = errors.New("invalid installer response")
+		}
+		ready <- err
+	}()
+	select {
+	case err = <-ready:
+	case <-time.After(30 * time.Second):
+		err = errors.New("installer did not respond")
+	}
+	if err != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return fmt.Errorf("installer preflight failed, check the installation and Windows privileges: %w", err)
+	}
+	return cmd.Process.Release()
 }

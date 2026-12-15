@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -88,5 +89,23 @@ func TestStable(t *testing.T) {
 	r.Assets[0].URL = "https://example.org/file"
 	if _, err := u.check(r, &s); err == nil {
 		t.Fatal("foreign url")
+	}
+}
+
+func TestSetupGreeting(t *testing.T) {
+	if marker := os.Getenv("LIBREDIVE_TEST_GREETING"); marker != "" {
+		if marker == "ok" {
+			fmt.Print("READY\n")
+		} else if marker == "bad" {
+			fmt.Print("WRONG\n")
+		}
+		os.Exit(0)
+	}
+	for _, marker := range []string{"ok", "bad", "closed"} {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestSetupGreeting$")
+		cmd.Env = append(os.Environ(), "LIBREDIVE_TEST_GREETING="+marker)
+		if err := startSetup(cmd); (err == nil) != (marker == "ok") {
+			t.Fatalf("%s: %v", marker, err)
+		}
 	}
 }

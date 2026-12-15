@@ -5,10 +5,13 @@ import "os"
 var version = "dev"
 
 func main() {
-	if len(os.Args) == 3 && os.Args[1] == "--update" {
+	if len(os.Args) == 3 && (os.Args[1] == "--update" || os.Args[1] == "--update-ready") {
 		in := &installer{sys: newSystem(), version: version}
 		shown = newLanguage(in.sys, options{})
-		if err := in.update(os.Args[2]); err != nil {
+		if err := in.update(os.Args[2], os.Args[1] == "--update-ready"); err != nil {
+			if os.Args[1] == "--update-ready" {
+				os.Stdout.Close()
+			}
 			messageBox(0, shown.tr("Update failed: {error}", "error", err.Error()), mbOK|mbIconError)
 			os.Exit(1)
 		}
