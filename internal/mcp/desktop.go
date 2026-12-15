@@ -1,0 +1,225 @@
+package mcp
+
+import (
+	"bytes"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"image"
+	"image/jpeg"
+	"image/png"
+	"math"
+	"net"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/IMSVAI/libredive/internal/keys"
+	"github.com/IMSVAI/libredive/internal/rfb"
+	"github.com/IMSVAI/libredive/internal/vncserver"
+	"golang.org/x/image/draw"
+)
+
+type desktop struct{ c *rfb.Client }
+
+func (d *desktop) close() {
+	if d.c != nil {
+		d.c.Close()
+		d.c = nil
+	}
+}
+
+const timeout = 10 * time.Second
+
+func (d *desktop) connect() (*image.RGBA, error) {
+	if d.c != nil && d.c.Err() == nil {
+		return nil, nil
+	}
+	d.close()
+	dir := os.Getenv("LIBREDIVE_STATE")
+	if dir == "" {
+		dir = filepath.Join(os.Getenv("LOCALAPPDATA"), "libredive")
+	}
+	info, err := vncserver.ReadInfo(dir)
+	if err != nil {
+		return nil, err
+	}
+	if host, _, e := net.SplitHostPort(info.Addr); e != nil || !net.ParseIP(host).IsLoopback() {
+		return nil, errors.New("expected local VNC address")
+	}
+	d.c, err = rfb.Dial(info.Addr, info.Password, timeout)
+	if err != nil {
+		return nil, err
+	}
+	img, err := d.c.Capture(timeout)
+	if err != nil {
+		d.close()
+	}
+	return img, err
+}
+func fit(w, h int) (int, int) {
+	factor := min(1.0, 1280.0/float64(w), 720.0/float64(h))
+	return max(1, int(math.Round(float64(w)*factor))), max(1, int(math.Round(float64(h)*factor)))
+}
+func screenshot(img *image.RGBA, format string) ([]object, error) {
+	w, h := img.Rect.Dx(), img.Rect.Dy()
+	sw, sh := fit(w, h)
+	if sw != w || sh != h {
+		dst := image.NewRGBA(image.Rect(0, 0, sw, sh))
+		draw.BiLinear.Scale(dst, dst.Rect, img, img.Rect, draw.Src, nil)
+		img = dst
+	}
+	var b bytes.Buffer
+	var err error
+	if format == "png" {
+		err = png.Encode(&b, img)
+	} else {
+		format = "jpeg"
+		err = jpeg.Encode(&b, img, &jpeg.Options{Quality: 88})
+	}
+	if err != nil {
+		return nil, err
+	}
+	return []object{message(fmt.Sprintf("Screen %dx%d, screenshot %dx%d, scale %.6f x %.6f. Use screenshot pixels.", w, h, sw, sh, float64(sw)/float64(w), float64(sh)/float64(h))), {"type": "image", "mimeType": "image/" + format, "data": base64.StdEncoding.EncodeToString(b.Bytes())}}, nil
+}
+func integer(a object, key string, fallback int) int {
+	if n, ok := a[key].(float64); ok {
+		return int(n)
+	}
+	return fallback
+}
+func point(a object, w, h int) (int, int, error) {
+	x, y := integer(a, "x", -1), integer(a, "y", -1)
+	sw, sh := fit(w, h)
+	if x < 0 || y < 0 || x >= sw || y >= sh {
+		return 0, 0, fmt.Errorf("point outside %dx%d screenshot", sw, sh)
+	}
+	return x * w / sw, y * h / sh, nil
+}
+func (d *desktop) call(name string, a object) ([]object, error) {
+	frame, err := d.connect()
+	if err != nil {
+		return nil, err
+	}
+	c := d.c
+	w, h := c.Size()
+	button := byte(rfb.ButtonLeft)
+	switch a["button"] {
+	case "right":
+		button = rfb.ButtonRight
+	case "middle":
+		button = rfb.ButtonMiddle
+	}
+	switch name {
+	case "screenshot":
+		if frame == nil {
+			frame, err = c.Capture(timeout)
+			if err != nil {
+				d.close()
+				return nil, err
+			}
+		}
+		format, _ := a["format"].(string)
+		return screenshot(frame, format)
+	case "click", "move", "scroll":
+		x, y, e := point(a, w, h)
+		if e != nil {
+			return nil, e
+		}
+		switch name {
+		case "move":
+			err = c.Move(x, y)
+		case "scroll":
+			err = c.Scroll(x, y, a["direction"].(string), integer(a, "amount", 3))
+		case "click":
+			var modifiers []uint32
+			mods, _ := a["modifiers"].([]any)
+			for _, mod := range mods {
+				k, e := keys.Chord(mod.(string))
+				if e != nil {
+					return nil, e
+				}
+				modifiers = append(modifiers, k...)
+			}
+			err = c.Click(x, y, button, integer(a, "count", 1), modifiers)
+		}
+	case "drag":
+		x, y, e := point(a["from"].(object), w, h)
+		if e != nil {
+			return nil, e
+		}
+		tx, ty, e := point(a["to"].(object), w, h)
+		if e != nil {
+			return nil, e
+		}
+		err = c.Drag(x, y, tx, ty, button, integer(a, "steps", 20), time.Duration(integer(a, "duration_ms", 400))*time.Millisecond)
+	case "press_key":
+		k, e := keys.Chord(a["keys"].(string))
+		if e != nil {
+			return nil, e
+		}
+		err = c.TapKeys(k)
+	case "type_text":
+		err = typeText(c, a)
+	case "clipboard_set":
+		err = c.SetClipboard(a["text"].(string))
+	case "clipboard_get":
+		var t string
+		t, err = c.ReadClipboard()
+		if err == nil {
+			return []object{message(t)}, nil
+		}
+	}
+	// Never replay a partially delivered click or key sequence.
+	if err != nil {
+		d.close()
+		return nil, err
+	}
+	return []object{message("OK")}, nil
+}
+func typeText(c *rfb.Client, a object) error {
+	text := a["text"].(string)
+	var strokes []rfb.KeyStroke
+	var err error
+	delay := 5
+	switch a["mode"] {
+	case "clipboard":
+		old, e := c.ReadClipboard()
+		if e != nil {
+			return fmt.Errorf("cannot preserve clipboard: %w", e)
+		}
+		if e = c.SetClipboard(text); e != nil {
+			return e
+		}
+		time.Sleep(300 * time.Millisecond)
+		chord, _ := keys.Chord("ctrl+v")
+		e = c.TapKeys(chord)
+		time.Sleep(400 * time.Millisecond)
+		return errors.Join(e, c.SetClipboard(old))
+	case "scancode":
+		delay = 20
+		start := keys.IMEEnglish
+		if a["ime"] == "korean" {
+			start = keys.IMEKorean
+		}
+		toggle := uint32(rfb.KeyHangul)
+		if a["toggle"] == "right_alt" {
+			toggle = 0xffea
+		}
+		var end keys.IME
+		strokes, end, err = keys.Scancode(text, start, toggle)
+		if end != start {
+			strokes = append(strokes, rfb.KeyStroke{Keysym: toggle, Down: true}, rfb.KeyStroke{Keysym: toggle})
+		}
+	default:
+		strokes, err = keys.Unicode(text)
+	}
+	if err != nil {
+		return err
+	}
+	gap := time.Duration(integer(a, "key_delay_ms", delay)) * time.Millisecond
+	if time.Duration(len(strokes)/2)*gap > 20*time.Second {
+		return errors.New("typing delay exceeds 20 seconds; split the text or use clipboard")
+	}
+	return c.SendKeys(strokes, gap)
+}

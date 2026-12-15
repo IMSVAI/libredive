@@ -1,0 +1,99 @@
+/*
+ * Every colour in the app resolves through these tokens. The palette below is
+ * the only place a literal hex belongs — the rest of the stylesheets must use
+ * var(--theme-*), otherwise dark themes end up with light patches.
+ */
+:root {
+  --theme-bg: #f8fafd; --theme-surface: #fff; --theme-sidebar: #f3f6fb;
+  --theme-text: #202124; --theme-muted: #5f6368; --theme-border: #dfe3eb;
+  --theme-accent: #0b57d0; --theme-selection: #d3e3fd; color-scheme: light;
+}
+:root[data-theme="light-plus"] { --theme-bg:#f3f3f3;--theme-surface:#fff;--theme-sidebar:#f3f3f3;--theme-text:#1e1e1e;--theme-muted:#616161;--theme-border:#d4d4d4;--theme-accent:#0066b8;--theme-selection:#cce8ff; }
+:root[data-theme="solarized-light"] { --theme-bg:#fdf6e3;--theme-surface:#fffdf5;--theme-sidebar:#eee8d5;--theme-text:#586e75;--theme-muted:#839496;--theme-border:#d9d2bd;--theme-accent:#268bd2;--theme-selection:#e3dcc8; }
+:root[data-theme="github-dark"] { --theme-bg:#0d1117;--theme-surface:#161b22;--theme-sidebar:#010409;--theme-text:#e6edf3;--theme-muted:#8b949e;--theme-border:#30363d;--theme-accent:#58a6ff;--theme-selection:#1f6feb55;color-scheme:dark; }
+:root[data-theme="dark-plus"] { --theme-bg:#1e1e1e;--theme-surface:#252526;--theme-sidebar:#181818;--theme-text:#d4d4d4;--theme-muted:#9d9d9d;--theme-border:#3c3c3c;--theme-accent:#3794ff;--theme-selection:#264f78;color-scheme:dark; }
+:root[data-theme="one-dark-pro"] { --theme-bg:#282c34;--theme-surface:#21252b;--theme-sidebar:#1e2227;--theme-text:#abb2bf;--theme-muted:#7f848e;--theme-border:#3e4451;--theme-accent:#61afef;--theme-selection:#3e4451;color-scheme:dark; }
+:root[data-theme="dracula"] { --theme-bg:#282a36;--theme-surface:#21222c;--theme-sidebar:#191a21;--theme-text:#f8f8f2;--theme-muted:#a4a5b4;--theme-border:#44475a;--theme-accent:#bd93f9;--theme-selection:#44475a;color-scheme:dark; }
+:root[data-theme="monokai"] { --theme-bg:#272822;--theme-surface:#1e1f1c;--theme-sidebar:#171814;--theme-text:#f8f8f2;--theme-muted:#a7a79b;--theme-border:#49483e;--theme-accent:#a6e22e;--theme-selection:#49483e;color-scheme:dark; }
+:root[data-theme="solarized-dark"] { --theme-bg:#002b36;--theme-surface:#073642;--theme-sidebar:#00232c;--theme-text:#eee8d5;--theme-muted:#93a1a1;--theme-border:#31545c;--theme-accent:#2aa198;--theme-selection:#0b4b58;color-scheme:dark; }
+:root[data-theme="nord"] { --theme-bg:#2e3440;--theme-surface:#3b4252;--theme-sidebar:#272c36;--theme-text:#eceff4;--theme-muted:#aeb8c8;--theme-border:#4c566a;--theme-accent:#88c0d0;--theme-selection:#434c5e;color-scheme:dark; }
+
+/* Status colours need their own light/dark pairs — a mix of the palette can't
+   express "red" on a theme whose accent is green. */
+:root {
+  --theme-danger:#b3261e;--theme-danger-bg:#fce8e6;
+  --theme-warning:#8a4b00;--theme-warning-bg:#fef7e0;
+  --theme-success:#188038;
+  --theme-shadow:#3c404329;--theme-shadow-strong:#3c404340;
+  --theme-overlay:rgb(32 33 36 / 45%);
+  --agent-codex:#188038;--agent-claude:#c2643b;--agent-opencode:#7b1fa2;--agent-antigravity:#1a73e8;
+}
+:root[data-theme="github-dark"],
+:root[data-theme="dark-plus"],
+:root[data-theme="one-dark-pro"],
+:root[data-theme="dracula"],
+:root[data-theme="monokai"],
+:root[data-theme="solarized-dark"],
+:root[data-theme="nord"] {
+  --theme-danger:#ff8a80;--theme-danger-bg:#4a1d1a;
+  --theme-warning:#ffc46b;--theme-warning-bg:#43330d;
+  --theme-success:#7ee2a8;
+  --theme-shadow:#00000059;--theme-shadow-strong:#00000080;
+  --theme-overlay:rgb(0 0 0 / 62%);
+  --agent-codex:#7ee2a8;--agent-claude:#e8a87c;--agent-opencode:#d0a0e8;--agent-antigravity:#8ab4f8;
+}
+
+/* Syntax colours for the code editor. Each theme carries its own set: a
+   highlight mixed out of the palette above would tint every token the same
+   accent, which is the one thing a syntax colouring must not do. */
+:root {
+  --code-keyword:#cf222e;--code-string:#0a3069;--code-number:#0550ae;--code-comment:#6e7781;
+  --code-function:#8250df;--code-type:#953800;--code-variable:#0550ae;--code-punct:#57606a;
+}
+:root[data-theme="light-plus"] { --code-keyword:#0000ff;--code-string:#a31515;--code-number:#098658;--code-comment:#008000;--code-function:#795e26;--code-type:#267f99;--code-variable:#001080;--code-punct:#3b3b3b; }
+:root[data-theme="solarized-light"] { --code-keyword:#859900;--code-string:#2aa198;--code-number:#d33682;--code-comment:#93a1a1;--code-function:#268bd2;--code-type:#b58900;--code-variable:#cb4b16;--code-punct:#657b83; }
+:root[data-theme="github-dark"] { --code-keyword:#ff7b72;--code-string:#a5d6ff;--code-number:#79c0ff;--code-comment:#8b949e;--code-function:#d2a8ff;--code-type:#ffa657;--code-variable:#79c0ff;--code-punct:#c9d1d9; }
+:root[data-theme="dark-plus"] { --code-keyword:#569cd6;--code-string:#ce9178;--code-number:#b5cea8;--code-comment:#6a9955;--code-function:#dcdcaa;--code-type:#4ec9b0;--code-variable:#9cdcfe;--code-punct:#d4d4d4; }
+:root[data-theme="one-dark-pro"] { --code-keyword:#c678dd;--code-string:#98c379;--code-number:#d19a66;--code-comment:#7f848e;--code-function:#61afef;--code-type:#e5c07b;--code-variable:#e06c75;--code-punct:#abb2bf; }
+:root[data-theme="dracula"] { --code-keyword:#ff79c6;--code-string:#f1fa8c;--code-number:#bd93f9;--code-comment:#6272a4;--code-function:#50fa7b;--code-type:#8be9fd;--code-variable:#f8f8f2;--code-punct:#f8f8f2; }
+:root[data-theme="monokai"] { --code-keyword:#f92672;--code-string:#e6db74;--code-number:#ae81ff;--code-comment:#75715e;--code-function:#a6e22e;--code-type:#66d9ef;--code-variable:#f8f8f2;--code-punct:#f8f8f2; }
+:root[data-theme="solarized-dark"] { --code-keyword:#859900;--code-string:#2aa198;--code-number:#d33682;--code-comment:#586e75;--code-function:#268bd2;--code-type:#b58900;--code-variable:#cb4b16;--code-punct:#93a1a1; }
+:root[data-theme="nord"] { --code-keyword:#81a1c1;--code-string:#a3be8c;--code-number:#b48ead;--code-comment:#616e88;--code-function:#88c0d0;--code-type:#8fbcbb;--code-variable:#d8dee9;--code-punct:#d8dee9; }
+
+/* Derived tokens. These reference the palette lazily, so they follow whichever
+   theme is active without being redeclared per theme. */
+:root {
+  --theme-hover: color-mix(in srgb, var(--theme-text) 9%, transparent);
+  --theme-inset: color-mix(in srgb, var(--theme-text) 7%, var(--theme-surface));
+  --theme-accent-soft: color-mix(in srgb, var(--theme-accent) 18%, var(--theme-surface));
+  --theme-border-strong: color-mix(in srgb, var(--theme-text) 32%, var(--theme-surface));
+  /* Readable against a solid --theme-accent fill in both directions: near-white
+     on a dark accent, near-black on a bright one. */
+  --theme-on-accent: var(--theme-bg);
+  --blue: var(--theme-accent);
+  --line: var(--theme-border);
+  --muted: var(--theme-muted);
+  color: var(--theme-text);
+  background: var(--theme-bg);
+}
+
+.theme-grid { display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr));padding:12px; }
+.theme-choice { align-items:center;border:1px solid var(--theme-border);border-radius:9px;color:var(--theme-text);display:grid;gap:1px;grid-template-columns:42px 1fr auto;padding:7px;text-align:left; }
+.theme-choice.selected{ background:var(--theme-selection);border-color:var(--theme-accent); }@media (hover: hover){.theme-choice:hover{ background:var(--theme-selection);border-color:var(--theme-accent); }}
+.theme-choice>strong { font-size:11px; }
+.theme-choice>small { color:var(--theme-muted);font-size:9px;grid-column:2; }
+.theme-choice>.fa { color:var(--theme-accent);grid-column:3;grid-row:1/3; }
+.theme-swatch { border-radius:6px;display:flex;grid-row:1/3;height:30px;overflow:hidden;width:36px;background:#fff; }
+.theme-swatch i { flex:1; }
+/* Swatch literals are previews of each theme, not themed surfaces. */
+.theme-github-light{background:#fff}.theme-github-light i:nth-child(1){background:#f6f8fa}.theme-github-light i:nth-child(2){background:#0969da}.theme-github-light i:nth-child(3){background:#24292f}
+.theme-light-plus{background:#fff}.theme-light-plus i:nth-child(1){background:#f3f3f3}.theme-light-plus i:nth-child(2){background:#0066b8}.theme-light-plus i:nth-child(3){background:#1e1e1e}
+.theme-solarized-light{background:#fdf6e3}.theme-solarized-light i:nth-child(1){background:#eee8d5}.theme-solarized-light i:nth-child(2){background:#268bd2}.theme-solarized-light i:nth-child(3){background:#586e75}
+.theme-github-dark{background:#0d1117}.theme-github-dark i:nth-child(1){background:#161b22}.theme-github-dark i:nth-child(2){background:#58a6ff}.theme-github-dark i:nth-child(3){background:#e6edf3}
+.theme-dark-plus{background:#1e1e1e}.theme-dark-plus i:nth-child(1){background:#252526}.theme-dark-plus i:nth-child(2){background:#3794ff}.theme-dark-plus i:nth-child(3){background:#d4d4d4}
+.theme-one-dark-pro{background:#282c34}.theme-one-dark-pro i:nth-child(1){background:#21252b}.theme-one-dark-pro i:nth-child(2){background:#61afef}.theme-one-dark-pro i:nth-child(3){background:#abb2bf}
+.theme-dracula{background:#282a36}.theme-dracula i:nth-child(1){background:#44475a}.theme-dracula i:nth-child(2){background:#bd93f9}.theme-dracula i:nth-child(3){background:#f8f8f2}
+.theme-monokai{background:#272822}.theme-monokai i:nth-child(1){background:#49483e}.theme-monokai i:nth-child(2){background:#a6e22e}.theme-monokai i:nth-child(3){background:#f8f8f2}
+.theme-solarized-dark{background:#002b36}.theme-solarized-dark i:nth-child(1){background:#073642}.theme-solarized-dark i:nth-child(2){background:#2aa198}.theme-solarized-dark i:nth-child(3){background:#eee8d5}
+.theme-nord{background:#2e3440}.theme-nord i:nth-child(1){background:#3b4252}.theme-nord i:nth-child(2){background:#88c0d0}.theme-nord i:nth-child(3){background:#eceff4}
+@media(max-width:480px){.theme-grid{grid-template-columns:1fr}}

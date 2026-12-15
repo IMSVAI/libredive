@@ -1,0 +1,341 @@
+.agent-config {
+  margin-left: auto;
+  position: relative;
+}
+.agent-config > summary {
+  align-items: center;
+  border-radius: 18px;
+  color: var(--theme-muted);
+  cursor: pointer;
+  display: flex;
+  gap: 6px;
+  list-style: none;
+  max-width: 260px;
+  padding: 7px 10px;
+}
+.agent-config > summary::-webkit-details-marker {
+  display: none;
+}
+.agent-config[open] > summary{
+  background: var(--theme-accent-soft);
+  color: var(--theme-accent);
+}
+@media (hover: hover){
+.agent-config > summary:hover{
+  background: var(--theme-accent-soft);
+  color: var(--theme-accent);
+}
+}
+.agent-config > summary span {
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-config-panel {
+  background: var(--theme-surface);
+  color: var(--theme-text);
+  border: 1px solid var(--theme-border);
+  border-radius: 12px;
+  box-shadow: 0 8px 28px var(--theme-shadow-strong);
+  display: grid;
+  gap: 12px;
+  max-height: min(620px, calc(100dvh - 120px));
+  overflow: auto;
+  padding: 12px;
+  position: absolute;
+  right: 0;
+  top: 39px;
+  width: min(360px, calc(100vw - 24px));
+  z-index: 30;
+}
+.config-option {
+  display: grid;
+  gap: 7px;
+}
+.agent-menu-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.agent-menu-actions:not(:last-child) {
+  border-bottom: 1px solid var(--theme-border);
+  padding-bottom: 10px;
+}
+.agent-menu-actions :is(button, a) {
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--theme-muted);
+  display: inline-flex;
+  font-size: 10px;
+  gap: 6px;
+  padding: 6px 9px;
+  text-align: left;
+  text-decoration: none;
+  width: auto;
+}
+.agent-menu-actions :is(button, a) :is(i, svg) {
+  flex: none;
+  width: auto;
+  text-align: center;
+}
+.agent-menu-actions button[aria-pressed="true"] { background: var(--theme-accent-soft); color: var(--theme-accent); }
+.agent-menu-actions :is(button, a):focus-visible { outline: 2px solid var(--theme-accent); outline-offset: -2px; }
+.agent-menu-actions button:disabled { opacity: 0.55; cursor: default; }
+.switch-harness-dialog {
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: 14px;
+  box-shadow: 0 8px 30px var(--theme-shadow-strong);
+  color: var(--theme-text);
+  max-height: calc(100dvh - 100px);
+  max-width: calc(100vw - 36px);
+  overflow: auto;
+  padding: 20px;
+  width: 420px;
+}
+.switch-harness-dialog::backdrop { background: var(--theme-overlay); }
+.switch-harness-dialog h2 { font-size: 18px; margin: 0; }
+.switch-harness-dialog p { color: var(--theme-muted); line-height: 1.5; }
+.switch-harness-dialog fieldset { border: 1px solid var(--theme-border); border-radius: 8px; display: grid; gap: 4px; }
+.switch-harness-choice { font-size: 13px; min-height: 36px; text-align: left; }
+.switch-harness-buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+.switch-harness-buttons button { min-width: 80px; }
+@media (hover: hover) {
+  .agent-menu-actions :is(button:not(:disabled), a):hover { background: var(--theme-hover); }
+}
+.config-option header {
+  align-items: start;
+  background: transparent;
+  border: 0;
+  display: flex;
+  height: auto;
+  padding: 0;
+}
+.config-option header strong {
+  font-size: 11px;
+}
+.config-option header small {
+  color: var(--theme-muted);
+  font-size: 9px;
+  line-height: 1.35;
+}
+.config-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.config-choices button {
+  border: 1px solid var(--theme-border);
+  border-radius: 8px;
+  color: var(--theme-text);
+  font-size: 10px;
+  padding: 6px 8px;
+}
+@media (hover: hover){
+.config-choices button:hover{
+  background: var(--theme-hover);
+}
+}
+.config-choices button.selected {
+  background: var(--theme-accent-soft);
+  border-color: var(--theme-accent);
+  color: var(--theme-accent);
+}
+.config-choices button i {
+  margin-left: 5px;
+}
+/* An armed YOLO mode should not read like any other enabled setting. */
+.config-choices button.risky.selected {
+  background: var(--theme-danger-bg);
+  border-color: var(--theme-danger);
+  color: var(--theme-danger);
+}
+.composer {
+  flex-wrap: wrap;
+}
+/* The extra left inset is there to give the text room when nothing precedes
+   it; with the button in place it would sit the pair off-centre. */
+.composer:has(.attach-image) {
+  padding-left: 8px;
+}
+.composer-attachments,
+.attach-error {
+  flex: 0 0 100%;
+}
+.composer-attachments {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  padding: 1px 0 6px;
+}
+.attachment-preview {
+  align-items: center;
+  background: var(--theme-inset);
+  border-radius: 8px;
+  display: flex;
+  flex: none;
+  gap: 6px;
+  max-width: 190px;
+  padding: 4px;
+}
+.attachment-preview img {
+  border-radius: 5px;
+  height: 34px;
+  object-fit: cover;
+  width: 34px;
+}
+.attachment-preview span {
+  font-size: 9px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attachment-preview button {
+  color: var(--theme-muted);
+  display: grid;
+  height: 24px;
+  padding: 0;
+  place-items: center;
+  width: 24px;
+}
+/* Mirrors the send button across the composer — same circle, same size — but
+   filled neutrally so it does not read as a second primary action. */
+.attach-image {
+  background: var(--theme-inset);
+  color: var(--theme-muted);
+  margin-right: 7px;
+}
+@media (hover: hover){
+.attach-image:hover{
+  background: var(--theme-hover);
+  color: var(--theme-text);
+}
+}
+.attach-error {
+  color: var(--theme-danger);
+  font-size: 10px;
+  padding: 0 3px 5px;
+}
+.sent-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+.sent-attachments span {
+  background: var(--theme-inset);
+  border-radius: 8px;
+  color: var(--theme-muted);
+  font-size: 10px;
+  padding: 5px 7px;
+}
+/* The open files a prompt carried. The same chip as an attachment, except each
+   one is a way back to the file it names. */
+.sent-context {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+.sent-context button {
+  align-items: center;
+  background: var(--theme-inset);
+  border-radius: 8px;
+  color: var(--theme-muted);
+  display: flex;
+  font-size: 10px;
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  padding: 5px 7px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  .sent-context button:hover {
+    color: var(--theme-text);
+  }
+}
+@media (max-width: 680px) {
+  .agent-config > summary span {
+    display: none;
+  }
+  .agent-config-panel {
+    position: fixed;
+    right: 8px;
+    top: calc(92px + env(safe-area-inset-top));
+    width: calc(100vw - 16px);
+  }
+  .attachment-preview {
+    max-width: 150px;
+  }
+}
+/* Deleting a bot sits apart from its settings, below a rule. */
+.config-delete {
+  border-top: 1px solid var(--theme-border);
+  padding-top: 10px;
+}
+.agent-menu-actions + .config-delete {
+  border-top: 0;
+  padding-top: 0;
+}
+.config-delete button.danger {
+  align-items: center;
+  background: var(--theme-danger-bg);
+  border-radius: 8px;
+  color: var(--theme-danger);
+  display: flex;
+  gap: 7px;
+  justify-content: center;
+  padding: 8px 12px;
+  width: 100%;
+}
+.config-delete button.danger:disabled {
+  opacity: 0.5;
+}
+/* Images the operator sent with a message. */
+.sent-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+.sent-images a {
+  display: block;
+  line-height: 0;
+}
+.sent-images img {
+  background: var(--theme-inset);
+  border-radius: 8px;
+  max-height: 160px;
+  max-width: min(240px, 100%);
+  object-fit: contain;
+}
+
+.rdp-view-dialog {
+  width: min(1100px, calc(100vw - 24px));
+  height: min(800px, calc(100dvh - 24px));
+  padding: 0;
+  border: 1px solid var(--theme-border);
+  border-radius: 12px;
+  background: var(--theme-surface);
+  color: var(--theme-text);
+}
+
+.rdp-view-dialog[open] { display: flex; flex-direction: column; }
+.rdp-view-dialog::backdrop { background: rgb(0 0 0 / 58%); }
+.rdp-view-dialog > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 12px;
+}
+.rdp-view-dialog button {
+  min-height: 44px;
+  padding: 0 12px;
+  cursor: pointer;
+}
+.rdp-view-dialog > iframe { flex: 1; min-height: 0; width: 100%; border: 0; }

@@ -1,0 +1,850 @@
+/* The desktop agent screen: file tree, editor and conversation side by side,
+   with a draggable boundary between each pair. Everything here is inert below
+   the width SplitPanes checks — the phone layout is the conversation alone. */
+.agent-split {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.agent-split.dragging {
+  cursor: col-resize;
+  user-select: none;
+}
+.agent-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.pane-tree {
+  background: var(--theme-sidebar);
+  flex: none;
+}
+.pane-editor {
+  background: var(--theme-surface);
+  flex: 1 1 auto;
+}
+.pane-chat {
+  flex: 1 1 auto;
+}
+/* A 1px line is the divider people see; the 7px around it is the divider they
+   can actually grab. */
+.pane-divider {
+  background: transparent;
+  cursor: col-resize;
+  flex: none;
+  position: relative;
+  touch-action: none;
+  width: 7px;
+}
+.pane-divider::before {
+  background: var(--line);
+  bottom: 0;
+  content: "";
+  left: 3px;
+  position: absolute;
+  top: 0;
+  transition: background 0.12s ease;
+  width: 1px;
+}
+.pane-divider:focus-visible {
+  outline: none;
+}
+.pane-divider.active::before,
+.pane-divider:focus-visible::before {
+  background: var(--theme-accent);
+  left: 2px;
+  width: 3px;
+}
+@media (hover: hover) {
+  .pane-divider:hover::before {
+    background: var(--theme-accent);
+    left: 2px;
+    width: 3px;
+  }
+}
+
+/* The editor switch in the tab's own sub-header, pushed to the right edge the
+   configuration menu shares. */
+/* The branch beside the path it belongs to. Not a badge: the head's own small
+   grey type is right for it, and a fork glyph is enough to say what the word
+   is without spending a label on it. */
+.head-branch {
+  font-style: normal;
+  margin-left: 8px;
+  white-space: nowrap;
+}
+.head-branch > i {
+  margin-right: 4px;
+  opacity: 0.8;
+}
+
+/* The switches sit together against the right edge. The pushing is the row's
+   to do once, here: two buttons each pushing with a margin of their own would
+   have shared the free space between them and left one adrift in the middle of
+   the header. */
+.pane-toggles {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  margin-left: auto;
+}
+/* The head stacks the div it was written for — the agent's name over its path —
+   and that rule reaches any div directly inside it, this group included, which
+   put one switch above the other. Named here rather than fought with, so the
+   next thing added to the head knows the head has an opinion about divs. */
+.conversation-head > .pane-toggles {
+  align-items: center;
+  flex-direction: row;
+}
+.pane-toggle {
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--theme-muted);
+  display: flex;
+  flex: none;
+  font-size: 10px;
+  gap: 6px;
+  padding: 6px 9px;
+}
+a.pane-toggle {
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .pane-toggle:hover {
+    background: var(--theme-hover);
+    color: var(--theme-text);
+  }
+}
+/* The head greys out every span it contains, which is right for the path under
+   the agent name and wrong for a button's own label. */
+.pane-toggle > span {
+  color: inherit;
+  font-size: 10px;
+}
+.pane-toggle[aria-pressed="true"] {
+  background: var(--theme-accent-soft);
+  border-color: var(--theme-accent);
+  color: var(--theme-accent);
+}
+/* The configuration menu already claims the right edge with margin-left:auto;
+   with the switches in front of it only the first of the two may push. */
+.pane-toggles ~ .agent-config {
+  margin-left: 8px;
+}
+
+.tree-head {
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex: none;
+  gap: 2px;
+  height: 32px;
+  padding: 0 4px 0 10px;
+}
+.tree-head strong {
+  color: var(--theme-muted);
+  font-size: 10px;
+  letter-spacing: 0.07em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.tree-spacer {
+  flex: 1;
+}
+.tree-head button {
+  border-radius: 6px;
+  color: var(--theme-muted);
+  flex: none;
+  font-size: 11px;
+  height: 24px;
+  padding: 0;
+  width: 24px;
+}
+@media (hover: hover) {
+  .tree-head button:hover {
+    background: var(--theme-hover);
+    color: var(--theme-text);
+  }
+}
+.tree-head button.active {
+  color: var(--theme-accent);
+}
+.tree-body {
+  flex: 1;
+  overflow: auto;
+  padding: 4px 0 16px;
+}
+.tree-row {
+  align-items: center;
+  border-radius: 0;
+  color: var(--theme-text);
+  display: flex;
+  font-size: 12px;
+  gap: 5px;
+  height: 24px;
+  padding-right: 8px;
+  text-align: left;
+  width: 100%;
+}
+.tree-row > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tree-chevron,
+.tree-glyph {
+  color: var(--theme-muted);
+  flex: none;
+  font-size: 11px;
+  text-align: center;
+  width: 11px;
+}
+.tree-symlink {
+  color: var(--theme-muted);
+  flex: none;
+  font-size: 9px;
+}
+@media (hover: hover) {
+  .tree-row:hover {
+    background: var(--theme-hover);
+  }
+}
+/* A file that is open but not on top still reads as part of the working set. */
+.tree-row.held > span {
+  color: var(--theme-accent);
+}
+.tree-row.active {
+  background: var(--theme-selection);
+}
+/* The row the actions apply to, which is not the same thing as the file the
+   editor is showing: a right-click picks a target without opening it. */
+.tree-row.picked {
+  background: var(--theme-accent-soft);
+  box-shadow: inset 2px 0 0 var(--theme-accent);
+}
+.tree-row.active.picked {
+  background: var(--theme-selection);
+}
+/* Cut, not yet pasted. The row is still there and still works; it is only
+   spoken for. */
+.tree-row.cut {
+  opacity: 0.5;
+}
+/* Where a file dragged in from the desktop would land: the folder under the
+   pointer, or the whole column when that is the root, which has no row of its
+   own to light up. */
+.tree-row.drop {
+  background: var(--theme-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--theme-accent);
+}
+.tree-body.drop {
+  box-shadow: inset 0 0 0 1px var(--theme-accent);
+}
+.tree-body:focus {
+  outline: none;
+}
+/* The scroller takes focus so the shortcuts have somewhere to be bound that is
+   not the document — the same keys mean other things in the composer and in
+   the editor next door. */
+.tree-body:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--theme-accent);
+}
+/* The tree's own menu carries its shortcuts, so it is wider than the file
+   browser's and its labels are laid out in a row of three. */
+.context-menu.tree-menu {
+  padding: 4px;
+  width: 232px;
+}
+.context-menu.tree-menu button {
+  border-radius: 6px;
+  gap: 9px;
+  padding: 6px 8px;
+}
+.context-menu.tree-menu button > span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.context-menu.tree-menu button > em {
+  color: var(--theme-muted);
+  font-size: 10px;
+  font-style: normal;
+  white-space: nowrap;
+}
+/* Not the tree's alone: the editor strip's menu greys out a close that has
+   nothing to close as well. */
+.context-menu button:disabled {
+  opacity: 0.4;
+}
+@media (hover: hover) {
+  .context-menu button:disabled:hover {
+    background: transparent;
+  }
+}
+/* Wider than the default menu, which was measured for one-word items. */
+.context-menu.tab-menu {
+  width: 196px;
+}
+.context-menu .menu-rule {
+  background: var(--theme-border);
+  height: 1px;
+  margin: 4px 6px;
+}
+.tree-note {
+  color: var(--theme-muted);
+  font-size: 11px;
+  padding: 5px 10px;
+}
+.tree-error {
+  color: var(--theme-danger);
+  font-size: 11px;
+  padding: 7px 10px;
+}
+
+/* The editor column, VS Code's arrangement: one strip of file tabs above a
+   single editor, and the tab that is on top is the one being edited. */
+.code-bar {
+  align-items: stretch;
+  background: var(--theme-bg);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex: none;
+  height: 34px;
+  min-width: 0;
+}
+.code-tree-toggle {
+  border-right: 1px solid var(--line);
+  border-radius: 0;
+  color: var(--theme-muted);
+  display: grid;
+  flex: none;
+  font-size: 13px;
+  height: 100%;
+  padding: 0;
+  place-items: center;
+  width: 34px;
+}
+@media (hover: hover) {
+  .code-tree-toggle:hover {
+    background: var(--theme-hover);
+    color: var(--theme-text);
+  }
+}
+.code-tree-toggle.active {
+  color: var(--theme-accent);
+}
+.code-tabs {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.code-tab {
+  align-items: center;
+  border-right: 1px solid var(--line);
+  color: var(--theme-muted);
+  cursor: pointer;
+  display: flex;
+  flex: none;
+  font-size: 12px;
+  gap: 6px;
+  max-width: 210px;
+  padding: 0 5px 0 11px;
+}
+@media (hover: hover) {
+  .code-tab:hover {
+    background: var(--theme-hover);
+  }
+}
+.code-tab.active {
+  background: var(--theme-surface);
+  box-shadow: inset 0 2px 0 var(--theme-accent);
+  color: var(--theme-text);
+}
+/* The tab a menu is open on, which is not always the tab being edited: a
+   right-click picks a target without bringing that file to the front. */
+.code-tab.targeted {
+  background: var(--theme-accent-soft);
+}
+.code-tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.code-tab-dot {
+  background: currentcolor;
+  border-radius: 50%;
+  flex: none;
+  height: 7px;
+  width: 7px;
+}
+.code-tab-close {
+  border-radius: 50%;
+  color: var(--theme-muted);
+  display: grid;
+  flex: none;
+  font-size: 11px;
+  height: 21px;
+  padding: 0;
+  place-items: center;
+  width: 21px;
+}
+@media (hover: hover) {
+  .code-tab-close:hover {
+    background: var(--theme-hover);
+    color: var(--theme-text);
+  }
+}
+.code-actions {
+  align-items: center;
+  border-left: 1px solid var(--line);
+  display: flex;
+  flex: none;
+  padding: 0 5px;
+}
+.code-save {
+  align-items: center;
+  border-radius: 8px;
+  color: var(--theme-muted);
+  display: flex;
+  font-size: 10px;
+  gap: 6px;
+  padding: 5px 9px;
+}
+.code-save:disabled {
+  opacity: 0.45;
+}
+@media (hover: hover) {
+  .code-save:not(:disabled):hover {
+    background: var(--theme-accent-soft);
+    color: var(--theme-accent);
+  }
+}
+.code-preview-toggle {
+  align-items: center;
+  border-radius: 8px;
+  color: var(--theme-muted);
+  display: flex;
+  font-size: 10px;
+  gap: 6px;
+  margin-right: 2px;
+  padding: 5px 9px;
+}
+@media (hover: hover) {
+  .code-preview-toggle:hover {
+    background: var(--theme-hover);
+    color: var(--theme-text);
+  }
+}
+.code-preview-toggle.active {
+  background: var(--theme-accent-soft);
+  color: var(--theme-accent);
+}
+/* Rendered markdown reads as a document rather than as a chat bubble, so it
+   takes a measured column and the scroller rather than the message width. */
+.code-preview {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 22px max(20px, calc((100% - 820px) / 2)) 60px;
+}
+.code-preview .message-content {
+  font-size: 13px;
+}
+.code-preview .message-content h1,
+.code-preview .message-content h2,
+.code-preview .message-content h3 {
+  margin: 22px 0 10px;
+}
+.code-preview .message-content > :first-child {
+  margin-top: 0;
+}
+.code-preview .message-content h1,
+.code-preview .message-content h2 {
+  border-bottom: 1px solid var(--theme-border);
+  padding-bottom: 6px;
+}
+.code-preview .message-content hr {
+  background: var(--theme-border);
+  border: 0;
+  height: 1px;
+  margin: 22px 0;
+}
+.code-preview .message-content a {
+  color: var(--theme-accent);
+}
+.code-error {
+  background: var(--theme-danger-bg);
+  color: var(--theme-danger);
+  flex: none;
+  font-size: 11px;
+  padding: 6px 11px;
+}
+/* Two texts for one file and no way to have both. The bar states that plainly
+   rather than picking for the user. */
+.code-conflict {
+  align-items: center;
+  background: var(--theme-warning-bg);
+  color: var(--theme-text);
+  display: flex;
+  flex: none;
+  font-size: 11px;
+  gap: 8px;
+  padding: 7px 11px;
+}
+.code-conflict > .fa {
+  color: var(--theme-warning);
+}
+.code-conflict > span {
+  flex: 1;
+  min-width: 0;
+}
+.code-conflict button {
+  border: 1px solid var(--theme-border-strong);
+  border-radius: 6px;
+  color: var(--theme-text);
+  flex: none;
+  font-size: 10px;
+  padding: 4px 9px;
+}
+@media (hover: hover) {
+  .code-conflict button:hover {
+    background: var(--theme-hover);
+  }
+}
+.code-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.code-surface {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+/* Under the text, because it is a statement about where the text stops. */
+.code-truncated {
+  align-items: center;
+  background: var(--theme-warning-bg);
+  border-top: 1px solid var(--theme-border);
+  color: var(--theme-text);
+  display: flex;
+  flex: none;
+  font-size: 11px;
+  gap: 8px;
+  padding: 7px 11px;
+}
+.code-truncated > .fa {
+  color: var(--theme-warning);
+  flex: none;
+}
+.code-truncated > span {
+  flex: 1;
+  min-width: 0;
+}
+.code-truncated a {
+  color: var(--theme-accent);
+  flex: none;
+  white-space: nowrap;
+}
+.code-empty {
+  align-content: center;
+  color: var(--theme-muted);
+  display: grid;
+  flex: 1;
+  font-size: 12px;
+  gap: 9px;
+  justify-items: center;
+  padding: 24px;
+  text-align: center;
+}
+.code-empty > .fa {
+  font-size: 26px;
+}
+.code-empty p {
+  margin: 0;
+  max-width: 320px;
+}
+.code-download {
+  color: var(--theme-accent);
+}
+.code-picture {
+  align-items: center;
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+}
+.code-picture img {
+  max-height: 100%;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+/* The working half of an agent tab: the editor with its file tree beside it,
+   and the terminal under both. The half is one column of the split, so the
+   conversation keeps its full height whatever is switched on in here. */
+.agent-work {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.agent-work-row {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+}
+.pane-shell {
+  background: var(--theme-bg);
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+/* The same divider turned on its side. */
+.pane-divider.horizontal {
+  cursor: row-resize;
+  height: 7px;
+  width: auto;
+}
+.pane-divider.horizontal::before {
+  bottom: auto;
+  height: 1px;
+  left: 0;
+  right: 0;
+  top: 3px;
+  width: auto;
+}
+.pane-divider.horizontal.active::before,
+.pane-divider.horizontal:focus-visible::before {
+  height: 3px;
+  left: 0;
+  top: 2px;
+  width: auto;
+}
+@media (hover: hover) {
+  .pane-divider.horizontal:hover::before {
+    height: 3px;
+    left: 0;
+    top: 2px;
+    width: auto;
+  }
+}
+.agent-split.dragging.shell {
+  cursor: row-resize;
+}
+/* The terminal strip, cut down from the editor's: shorter, and with no room
+   for anything but the tabs and the one button that adds another. */
+.shell-bar {
+  align-items: stretch;
+  background: var(--theme-bg);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex: none;
+  height: 28px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.shell-tab {
+  align-items: center;
+  border-right: 1px solid var(--line);
+  color: var(--theme-muted);
+  cursor: pointer;
+  display: flex;
+  flex: none;
+  font-size: 11px;
+  gap: 6px;
+  padding: 0 4px 0 10px;
+}
+.shell-tab > i {
+  font-size: 10px;
+}
+@media (hover: hover) {
+  .shell-tab:hover {
+    background: var(--theme-hover);
+  }
+}
+.shell-tab.active {
+  background: var(--theme-surface);
+  box-shadow: inset 0 2px 0 var(--theme-accent);
+  color: var(--theme-text);
+}
+.shell-tab-label {
+  white-space: nowrap;
+}
+.shell-tab-close {
+  border-radius: 50%;
+  color: var(--theme-muted);
+  display: grid;
+  flex: none;
+  font-size: 10px;
+  height: 19px;
+  padding: 0;
+  place-items: center;
+  width: 19px;
+}
+.shell-tab-new {
+  color: var(--theme-muted);
+  flex: none;
+  font-size: 11px;
+  padding: 0 11px;
+}
+@media (hover: hover) {
+  .shell-tab-close:hover,
+  .shell-tab-new:hover {
+    background: var(--theme-hover);
+    color: var(--theme-text);
+  }
+}
+/* The terminal is positioned against this, so it is what gives it a size. */
+.shell-pane-body {
+  background: var(--theme-bg);
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+.shell-pane-empty {
+  align-content: center;
+  color: var(--theme-muted);
+  display: grid;
+  height: 100%;
+  justify-items: center;
+}
+.shell-pane-empty button {
+  align-items: center;
+  color: var(--theme-accent);
+  display: flex;
+  gap: 7px;
+}
+.shell-pane-error {
+  background: var(--theme-danger-bg);
+  color: var(--theme-danger);
+  flex: none;
+  font-size: 11px;
+  padding: 6px 11px;
+}
+/* The row of touch keys under a terminal is for a screen with no keyboard.
+   This pane only exists on a wide screen, but a wide screen can still be a
+   tablet, so it goes by what is pointing at it rather than by the width: with
+   a mouse in hand the pane gives those 42px back to the terminal. */
+@media (pointer: fine) {
+  .pane-shell .xterm-holder {
+    --terminal-keys-h: 0px;
+  }
+  .pane-shell .terminal-extra-keys {
+    display: none;
+  }
+}
+
+.conversation-panes {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+}
+.conversation-side-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  background: var(--theme-sidebar);
+}
+.mailbox-column {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--theme-sidebar);
+  color: var(--theme-text);
+}
+.mailbox-column-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--theme-border);
+}
+.mailbox-column-head button {
+  font-size: 18px;
+  width: 28px;
+  height: 28px;
+}
+.mailbox-column-body {
+  padding: 12px;
+}
+.mailbox-column-notice {
+  padding: 0 12px;
+  color: var(--theme-muted);
+}
+.mailbox-load-older {
+  align-self: center;
+}
+
+.remote-live-column {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: var(--theme-sidebar);
+  color: var(--theme-text);
+}
+
+.remote-live-column > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--theme-border);
+}
+
+.remote-live-column button {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.remote-live-column button:hover { background: var(--theme-surface); }
+.remote-live-column iframe { flex: 1; min-height: 0; width: 100%; border: 0; }
+.agent-split.dragging .remote-live-column iframe { pointer-events: none; }
+
+.remote-live-fullscreen {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--theme-sidebar);
+  color: var(--theme-text);
+}
+
+.remote-live-fullscreen .remote-live-column > header {
+  min-height: 48px;
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.remote-live-fullscreen .remote-live-column button {
+  width: 44px;
+  height: 44px;
+}

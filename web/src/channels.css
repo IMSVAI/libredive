@@ -1,0 +1,341 @@
+/* Channels: the list column (the whole screen on a phone) and the bar over a channel. */
+
+.channel-list {
+  flex: none;
+  width: 260px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+  background: var(--theme-sidebar, var(--theme-bg));
+  color: var(--theme-text);
+}
+.channel-list-head {
+  display: flex;
+  align-items: center;
+  height: 48px;
+  flex: none;
+  padding: 0 8px 0 18px;
+}
+.channel-list-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--theme-muted);
+}
+.channel-list-head .icon {
+  color: var(--theme-muted);
+  font-size: 15px;
+}
+.channel-list-head .icon:hover {
+  color: var(--theme-text);
+}
+.channel-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+/* One row a channel: its name as the header shows it, then the last line. */
+.channel-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  text-align: left;
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: var(--theme-text);
+  position: relative;
+}
+.channel-item:hover {
+  background: var(--theme-hover, rgba(127, 127, 127, 0.1));
+}
+.channel-item.current {
+  background: var(--theme-selection, rgba(66, 133, 244, 0.16));
+}
+.channel-item.current::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--theme-accent);
+}
+.channel-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.channel-hash {
+  flex: none;
+  width: 14px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--theme-muted);
+}
+.channel-item.current .channel-hash {
+  color: var(--theme-accent);
+}
+.channel-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--theme-text);
+  color: color-mix(in srgb, var(--theme-text) 70%, var(--theme-muted));
+}
+.channel-item.unread .channel-title {
+  font-weight: 700;
+  color: var(--theme-text);
+}
+.channel-busy {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--theme-accent);
+  animation: channel-busy 1.4s ease-in-out infinite;
+}
+@keyframes channel-busy {
+  50% {
+    opacity: 0.35;
+  }
+}
+.channel-unread {
+  min-width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--theme-danger);
+}
+.channel-when {
+  flex: none;
+  margin-left: 4px;
+  font-size: 11px;
+  color: var(--theme-muted);
+}
+.channel-item.unread .channel-when {
+  color: var(--theme-text);
+  font-weight: 600;
+}
+.channel-last {
+  display: block;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--theme-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.channel-item.unread .channel-last {
+  color: var(--theme-text);
+}
+
+.channel-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  flex: none;
+  padding: 4px 10px 4px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--theme-surface);
+}
+.channel-header-name {
+  flex: 1;
+  min-width: 0;
+}
+.channel-header-name h1 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.channel-header-name h1 span {
+  color: var(--muted);
+  margin-right: 2px;
+}
+.channel-header-name p {
+  margin: 1px 0 0;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.channel-header-error {
+  color: var(--theme-danger);
+  font-size: 11px;
+}
+.channel-menu {
+  position: relative;
+}
+.channel-menu-items {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 20;
+  min-width: 210px;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 0;
+  border: 1px solid var(--theme-border);
+  border-radius: 10px;
+  background: var(--theme-surface);
+  box-shadow: 0 4px 16px var(--theme-shadow);
+}
+.channel-menu-items button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 0;
+  padding: 8px 14px;
+  text-align: left;
+  color: var(--theme-text);
+}
+.channel-menu-items button:hover {
+  background: var(--theme-hover, rgba(127, 127, 127, 0.1));
+}
+.channel-menu-items .danger,
+.archived-actions .danger {
+  color: var(--theme-danger);
+}
+
+.channel-name-input {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.channel-name-input span {
+  color: var(--muted);
+  font-weight: 700;
+}
+.channel-name-input input {
+  flex: 1;
+}
+.channel-dialog textarea {
+  border: 1px solid var(--theme-border-strong);
+  border-radius: 7px;
+  padding: 8px 11px;
+  resize: vertical;
+}
+
+.settings-content > .archived-channels + .archived-channels {
+  margin-top: 16px;
+}
+.settings-content .archived-channels h2 {
+  margin: 0;
+  padding: 0;
+}
+.archived-channels > .archived-empty {
+  margin: 0;
+  padding: 0 13px 13px;
+}
+.archived-channels ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.archived-channels li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 13px;
+  border-top: 1px solid var(--line);
+}
+.archived-channels li > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.archived-channels .subtle,
+.archived-empty {
+  color: var(--muted);
+  font-size: 11px;
+}
+.archived-actions {
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+
+/* A phone shows one of the two: the list, or the channel. */
+/* The back arrow first in a phone's bot tab row. */
+.agent-tabs .tab-back {
+  flex: none;
+  align-self: center;
+  width: 32px;
+  height: 32px;
+  margin-right: 2px;
+  color: var(--theme-text);
+  font-size: 16px;
+}
+
+@media (max-width: 767px) {
+  .channel-list {
+    flex: 1;
+    width: auto;
+    border-right: 0;
+  }
+  .channel-list-head {
+    height: 52px;
+  }
+  .channel-list ul {
+    padding: 0 8px 16px;
+  }
+  .channel-item {
+    padding: 11px 12px;
+  }
+  .channel-title {
+    font-size: 17px;
+  }
+  .channel-hash {
+    font-size: 17px;
+    width: 16px;
+  }
+  .channel-last {
+    font-size: 13px;
+    padding-left: 20px;
+  }
+}
+
+@media (max-width: 767px) {
+  .workspace.channel-swipe {
+    position: relative;
+    isolation: isolate;
+  }
+  .channel-list.behind-conversation {
+    position: absolute;
+    inset: 0;
+    visibility: hidden;
+  }
+  .channel-swipe .channel-list.behind-conversation {
+    visibility: visible;
+  }
+  .channel-swipe > .conversation {
+    z-index: 0;
+    touch-action: pan-y pinch-zoom;
+  }
+}
+
+@media (min-width: 681px) and (max-width: 767px) {
+  .channel-swipe .base-rail + .channel-list.behind-conversation {
+    left: 56px;
+  }
+}

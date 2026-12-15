@@ -1,0 +1,471 @@
+.agent-tabs {
+  align-items: end;
+  background: var(--theme-bg);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex: none;
+  gap: 2px;
+  height: 42px;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 5px 9px 0;
+}
+.agent-tabs > .loading-indicator {
+  align-self: stretch;
+  flex: none;
+}
+.conversation,
+.messages {
+  max-width: 100%;
+  min-width: 0;
+}
+.messages {
+  overflow-x: hidden;
+}
+.chat-message,
+.message-content,
+.tool-details {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+}
+.message-content > * {
+  max-width: 100%;
+}
+/* A link to a file on this machine opens inside the app rather than going
+   anywhere, so it is marked as the different kind of thing it is. */
+.message-content a.path-link {
+  border-bottom: 1px dotted currentcolor;
+  color: var(--theme-accent);
+  text-decoration: none;
+}
+.message-content a {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.message-content pre,
+.message-content table,
+.tool-details pre {
+  max-width: 100%;
+}
+.tool-heading {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.agent-tab {
+  align-items: center;
+  border-radius: 8px 8px 0 0;
+  color: var(--theme-muted);
+  display: flex;
+  flex: none;
+  gap: 7px;
+  height: 36px;
+  max-width: 220px;
+  padding: 0 7px 0 11px;
+}
+@media (hover: hover){
+.agent-tab:hover{
+  background: var(--theme-hover);
+}
+}
+.agent-tab.active {
+  background: var(--theme-surface);
+  border: 1px solid var(--line);
+  border-bottom-color: var(--theme-surface);
+  color: var(--theme-text);
+  font-weight: 600;
+}
+/* Reordering. The tab being carried is dimmed rather than taken out, so the
+   strip does not reflow under the pointer, and the marker is drawn on the tab
+   the drop would land in front of. */
+.agent-tab.dragging {
+  opacity: 0.4;
+}
+.agent-tab.drop-before {
+  box-shadow: inset 2px 0 0 var(--theme-accent);
+}
+.agent-tab.drop-after {
+  box-shadow: inset -2px 0 0 var(--theme-accent);
+}
+.agent-tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-tab-close {
+  border-radius: 50%;
+  color: var(--theme-muted);
+  display: grid;
+  flex: none;
+  height: 23px;
+  padding: 0;
+  place-items: center;
+  width: 23px;
+}
+@media (hover: hover){
+.agent-tab-close:hover{
+  background: var(--theme-hover);
+  color: var(--theme-text);
+}
+}
+.tab-status {
+  color: var(--theme-warning);
+  font-size: 10px;
+}
+.tab-queue {
+  background: var(--theme-accent-soft);
+  border-radius: 9px;
+  color: var(--theme-accent);
+  font-size: 9px;
+  line-height: 17px;
+  min-width: 17px;
+  padding: 0 4px;
+  text-align: center;
+}
+.agent-tabs-new {
+  align-items: center;
+  display: flex;
+  flex: none;
+  height: 32px;
+  justify-content: center;
+  margin: 0 2px 3px;
+  padding: 0;
+  width: 32px;
+}
+/* Wraps the scroller so the jump button can sit over it without ever meeting
+   the composer, which grows as the prompt does. */
+.messages-area {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.messages-area > .messages {
+  flex: 1;
+}
+.jump-latest {
+  align-items: center;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: 16px;
+  bottom: 14px;
+  box-shadow: 0 2px 10px var(--theme-shadow-strong);
+  color: var(--theme-text);
+  display: flex;
+  font-size: 10px;
+  gap: 6px;
+  left: 50%;
+  padding: 7px 13px;
+  position: absolute;
+  transform: translateX(-50%);
+  z-index: 6;
+}
+@media (hover: hover){
+.jump-latest:hover{
+  background: var(--theme-hover);
+}
+}
+/* Above the oldest message in hand. The scroll-up trigger only fires on a
+   transcript tall enough to scroll, and only believes what it concluded last
+   time; this is the way back for when either of those is wrong. */
+.load-earlier {
+  display: flex;
+  justify-content: center;
+  margin: 0 auto 18px;
+  max-width: 820px;
+}
+.load-earlier button {
+  align-items: center;
+  border: 1px solid var(--theme-border);
+  border-radius: 16px;
+  color: var(--theme-muted);
+  display: flex;
+  font-size: 10px;
+  gap: 6px;
+  padding: 6px 13px;
+}
+@media (hover: hover) {
+  .load-earlier button:not(:disabled):hover {
+    background: var(--theme-hover);
+    color: var(--theme-text);
+  }
+}
+.load-earlier-note {
+  color: var(--theme-muted);
+  font-size: 10px;
+  padding: 6px 0;
+}
+.chat-message {
+  margin: 0 auto 16px;
+  max-width: 820px;
+  min-width: 0;
+  width: 100%;
+}
+/* The base rule centres messages with `margin: 0 auto`; the user bubble hugs
+   the right edge of the column instead and only takes the width it needs. */
+.chat-message.user {
+  background: var(--theme-inset);
+  color: var(--theme-text);
+  border: 1px solid var(--theme-border);
+  border-radius: 10px;
+  margin-left: auto;
+  margin-right: 0;
+  max-width: min(720px, 90%);
+  padding: 10px 12px;
+  width: fit-content;
+}
+/* Queued prompts are held by the daemon, not delivered, so they must not look
+   identical to the ones the agent has already read. */
+.chat-message.user.queued {
+  border-style: dashed;
+  opacity: 0.7;
+}
+.turn-note {
+  align-items: center;
+  color: var(--theme-muted);
+  display: flex;
+  font-size: 10px;
+  gap: 5px;
+  margin-top: 6px;
+}
+.chat-message.agent {
+  background: transparent;
+  padding: 0 3px;
+}
+.chat-message.agent.separated {
+  border-top: 1px solid var(--theme-border);
+  padding-top: 16px;
+}
+/* The agent's replies and mail between bots (and Slack) are Markdown; every
+   other bubble is the text as it was typed, in a div, where the browser
+   collapses runs of whitespace. A line the user broke on purpose with
+   Shift+Enter has to stay broken. Markdown must not get pre-wrap: the newlines
+   it leaves between blocks would each show as an extra empty line. */
+.chat-message:not(.agent):not(.bot-mail) .message-content {
+  white-space: pre-wrap;
+}
+.message-content {
+  font-size: 13px;
+  line-height: 1.55;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.message-content > :first-child {
+  margin-top: 0;
+}
+.message-content > :last-child {
+  margin-bottom: 0;
+}
+.message-content p,
+.message-content ul,
+.message-content ol,
+.message-content blockquote,
+.message-content pre,
+.message-content table {
+  margin: 0 0 11px;
+}
+.message-content ul,
+.message-content ol {
+  padding-left: 23px;
+}
+/* Lists stay tight: a nested list sits right under its item, and an item of a
+   loose list (blank lines between items) is not a full paragraph apart. */
+.message-content li > ul,
+.message-content li > ol {
+  margin: 2px 0 0;
+}
+.message-content li > p {
+  margin: 0 0 4px;
+}
+.message-content blockquote {
+  border-left: 3px solid var(--theme-border-strong);
+  color: var(--theme-muted);
+  padding-left: 11px;
+}
+.message-content code {
+  background: var(--theme-inset);
+  border-radius: 4px;
+  font:
+    11.5px ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  padding: 1px 4px;
+}
+.message-content pre {
+  background: var(--theme-inset);
+  border-radius: 7px;
+  max-width: 100%;
+  overflow: auto;
+  padding: 10px 12px;
+}
+.message-content pre code {
+  background: transparent;
+  padding: 0;
+}
+.message-content table {
+  border-collapse: collapse;
+  display: block;
+  max-width: 100%;
+  overflow: auto;
+}
+.message-content th,
+.message-content td {
+  border: 1px solid var(--theme-border);
+  padding: 5px 8px;
+  text-align: left;
+}
+.message-content th {
+  background: var(--theme-inset);
+}
+.message-content img {
+  height: auto;
+  max-width: 100%;
+}
+.chat-message.tool {
+  border-left: 1px solid var(--theme-border);
+  color: var(--theme-muted);
+  margin-bottom: 12px;
+  padding: 2px 4px 2px 22px;
+  position: relative;
+}
+.tool-pulse {
+  animation: tool-blink 1.05s ease-in-out infinite;
+  background: var(--theme-accent);
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px color-mix(in srgb,var(--theme-accent) 25%,transparent);
+  height: 7px;
+  left: -4px;
+  position: absolute;
+  top: 9px;
+  width: 7px;
+}
+.chat-message.tool.status-completed .tool-pulse {
+  animation: none;
+  background: var(--theme-success);
+  box-shadow: none;
+}
+.chat-message.tool.status-failed .tool-pulse {
+  animation: none;
+  background: var(--theme-danger);
+  box-shadow: none;
+}
+.tool-heading {
+  display: flex;
+  font-size: 9px;
+  font-weight: 700;
+  justify-content: space-between;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.chat-message.tool .message-content {
+  color: var(--theme-text);
+  font-size: 12px;
+  margin-top: 3px;
+}
+.tool-details {
+  font-size: 11px;
+  margin-top: 5px;
+}
+.tool-details pre {
+  max-height: 250px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.chat-message.system,
+.chat-message.permission {
+  background: var(--theme-danger-bg);
+  border-radius: 7px;
+  color: var(--theme-danger);
+  padding: 9px 11px;
+}
+.composer-action {
+  border-radius: 50%;
+  display: grid;
+  flex: none;
+  height: 32px;
+  padding: 0;
+  place-items: center;
+  width: 32px;
+}
+.stop-turn {
+  background: var(--theme-danger-bg);
+  color: var(--theme-danger);
+}
+.interrupt-send {
+  background: var(--theme-warning-bg);
+  color: var(--theme-warning);
+}
+.composer-action:disabled {
+  opacity: 0.45;
+}
+.running-turn {
+  margin: 2px auto 18px;
+  max-width: 820px;
+  padding: 4px 3px;
+  width: 100%;
+}
+.running-turn .loading-indicator {
+  justify-content: flex-start;
+}
+@keyframes tool-blink {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.75);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+.permission-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+}
+.permission-actions button {
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: 8px;
+  color: var(--theme-text);
+  padding: 7px 12px;
+}
+@media (hover: hover){
+.permission-actions button:hover{
+  background: var(--theme-hover);
+}
+}
+@media (max-width: 680px) {
+  .agent-tabs {
+    height: 40px;
+    padding-left: 5px;
+  }
+  .agent-tab {
+    height: 34px;
+    max-width: 160px;
+  }
+  .chat-message.user {
+    max-width: 94%;
+  }
+  .messages {
+    padding-left: 13px;
+    padding-right: 13px;
+  }
+  /* Option labels run long (Codex spells out the whole command), so one per
+     row rather than a wrap that leaves ragged part-width buttons. */
+  .permission-actions {
+    flex-direction: column;
+  }
+  .permission-actions button {
+    text-align: left;
+    width: 100%;
+  }
+}
+
+.composer .queue-send {
+  width: auto;
+  min-width: 44px;
+  padding-inline: 7px;
+}

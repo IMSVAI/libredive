@@ -1,0 +1,729 @@
+/* What imrs-base adds on top of the stabler styles it was built from. */
+
+button.link {
+  background: none;
+  border: 0;
+  color: var(--theme-accent);
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  text-decoration: underline;
+}
+
+.ok-text {
+  color: var(--theme-success);
+}
+.bad-text {
+  color: var(--theme-danger);
+}
+
+/* Header: crews take the place stabler's Browse/Shell/Agent switch had. */
+/* The Mac Electron window puts its traffic lights over the web content. */
+html[data-imrs-mac="true"] {
+  --mac-traffic-inset: 76px;
+  --mac-traffic-height: 48px;
+}
+html[data-imrs-mac="true"][data-imrs-mac-fullscreen="true"] {
+  --mac-traffic-inset: 0px;
+  --mac-traffic-height: 0px;
+}
+html[data-imrs-mac="true"] .shell > header {
+  padding-left: calc(10px + var(--mac-traffic-inset));
+  -webkit-app-region: drag;
+}
+html[data-imrs-mac="true"] .settings-toolbar {
+  padding-left: calc(12px + var(--mac-traffic-inset));
+  -webkit-app-region: drag;
+}
+html[data-imrs-mac="true"] :is(.shell > header, .settings-toolbar) :is(button, a, input, select, textarea, summary, .header-tabs, .account-menu) {
+  -webkit-app-region: no-drag;
+}
+/* The Windows host sets this attribute only for its integrated caption.
+   Its three native buttons share the right edge of both web headers. */
+html[data-imrs-win="true"] {
+  --win-caption-inset: 140px;
+}
+html[data-imrs-win="true"] .shell > header {
+  padding-right: calc(10px + var(--win-caption-inset));
+}
+html[data-imrs-win="true"] .settings-toolbar {
+  padding-right: calc(12px + var(--win-caption-inset));
+}
+html[data-imrs-win="true"] :is(.shell > header, .settings-toolbar) {
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+html[data-imrs-win="true"] :is(.shell > header, .settings-toolbar) :is(button, a, input, select, textarea, summary, label, [contenteditable], [role="button"], .base-menu, .header-tabs, .header-account, .account-menu, dialog) {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+html[data-imrs-win="true"] .shell > header .header-tabs {
+  min-width: 0;
+}
+
+/* A full-window modal must stay below the native controls even on a small
+   window; sidebar overlays sit below the normal header and need no inset. */
+html[data-imrs-mac="true"]:not([data-imrs-mac-fullscreen="true"]) :is(.editor-overlay, .dialog-backdrop) {
+  padding-top: max(18px, var(--mac-traffic-height));
+}
+html[data-imrs-mac="true"]:not([data-imrs-mac-fullscreen="true"]) .editor-overlay .editor,
+html[data-imrs-mac="true"]:not([data-imrs-mac-fullscreen="true"]) .dialog-backdrop > * {
+  max-height: calc(100dvh - var(--mac-traffic-height) - 18px);
+}
+html[data-imrs-mac="true"]:not([data-imrs-mac-fullscreen="true"]) .dialog-backdrop > * {
+  overflow-y: auto;
+}
+html[data-imrs-mac="true"]:not([data-imrs-mac-fullscreen="true"]) .login {
+  padding-top: calc(20px + var(--mac-traffic-height));
+}
+html[data-imrs-mac="true"]:not([data-imrs-mac-fullscreen="true"]) :is(.login, .editor-overlay, .dialog-backdrop)::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--mac-traffic-height);
+  -webkit-app-region: drag;
+}
+@media (max-width: 680px) {
+  html[data-imrs-mac="true"]:not([data-imrs-mac-fullscreen="true"]) .editor-overlay .editor {
+    height: calc(100dvh - var(--mac-traffic-height));
+    max-height: calc(100dvh - var(--mac-traffic-height));
+  }
+}
+.header-tabs {
+  max-width: calc(100vw - 260px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.header-tabs button {
+  white-space: nowrap;
+}
+.header-tabs .header-tab-add {
+  min-width: 0;
+  padding: 6px 10px;
+}
+.live-dot {
+  background: var(--theme-muted);
+  border-radius: 50%;
+  flex: none;
+  height: 7px;
+  margin-left: 6px;
+  opacity: 0.6;
+  width: 7px;
+}
+.live-dot.on {
+  background: var(--theme-success);
+  opacity: 1;
+}
+.account-menu summary {
+  position: relative;
+}
+.account-badge {
+  background: var(--theme-danger);
+  border-radius: 9px;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  min-width: 16px;
+  padding: 0 4px;
+  position: absolute;
+  right: -4px;
+  text-align: center;
+  top: -4px;
+}
+
+/* Bot tabs. */
+.agent-tab.stopped .agent-tab-label,
+.agent-tab.stopped .dot {
+  opacity: 0.55;
+}
+/* Tab dots show what a bot is doing, not which agent it runs. */
+.dot.status-dot {
+  --status-orange: #f29900;
+  flex: none;
+}
+.dot.status-dot.working {
+  animation: status-blink 1.6s ease-in-out infinite;
+  background: var(--status-orange);
+}
+.dot.status-dot.unseen {
+  background: var(--status-orange);
+}
+.dot.status-dot.idle {
+  background: var(--theme-success);
+}
+.dot.status-dot.off {
+  background: var(--theme-muted);
+}
+.agent-tab.stopped .dot.status-dot {
+  opacity: 1;
+}
+@keyframes status-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+.agent-tab .tab-core {
+  color: var(--theme-warning);
+  font-size: 10px;
+}
+.agent-tab .tab-status.fa-spin {
+  color: var(--theme-accent);
+  font-size: 11px;
+}
+.role-badge {
+  background: var(--theme-accent-soft);
+  border-radius: 9px;
+  color: var(--theme-accent);
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 600;
+  margin-left: 7px;
+  padding: 1px 7px;
+  vertical-align: 1px;
+}
+
+/* Mail from or to a teammate, inside a bot's conversation. */
+.chat-message.crew-mail {
+  border-left: 3px solid var(--theme-accent-soft);
+}
+.mail-label {
+  align-items: center;
+  color: var(--theme-muted);
+  display: flex;
+  font-size: 11px;
+  font-weight: 600;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.mail-label span {
+  font-weight: 400;
+  margin-left: auto;
+}
+
+/* Settings tabs. */
+.settings-tabs {
+  background: var(--theme-surface);
+  border-bottom: 1px solid var(--theme-border);
+  display: flex;
+  flex: none;
+  gap: 2px;
+  justify-content: center;
+  overflow-x: auto;
+  padding: 0 12px;
+  scrollbar-width: none;
+}
+.settings-tabs button {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--theme-muted);
+  display: flex;
+  flex: none;
+  gap: 7px;
+  height: 42px;
+  padding: 0 13px;
+}
+.settings-tabs button.selected {
+  border-bottom-color: var(--theme-accent);
+  color: var(--theme-text);
+  font-weight: 600;
+}
+@media (hover: hover) {
+  .settings-tabs button:hover {
+    color: var(--theme-text);
+  }
+}
+@media (max-width: 640px) {
+  .settings-tabs {
+    justify-content: flex-start;
+  }
+  .settings-tabs button span {
+    display: none;
+  }
+  .settings-tabs button.selected span {
+    display: inline;
+  }
+}
+.settings-channel-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.settings-channel-tabs button {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 8px;
+  color: var(--theme-muted);
+}
+.settings-channel-tabs button[aria-current="page"] {
+  background: var(--theme-accent-soft);
+  color: var(--theme-text);
+  font-weight: 600;
+}
+@media (hover: hover) {
+  .settings-channel-tabs button:not([aria-current]):hover {
+    background: var(--theme-hover);
+    color: var(--theme-text);
+  }
+}
+.settings-crew-picker {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.settings-crew-picker select {
+  min-height: 44px;
+  max-width: min(80%, 24rem);
+}
+.settings-crew-picker span {
+  color: var(--theme-muted);
+  font-size: 12px;
+}
+.settings-crew-picker select,
+.settings-form select,
+.settings-form input,
+.settings-form textarea,
+.mailbox-filter {
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border-strong);
+  border-radius: 7px;
+  color: var(--theme-text);
+  font: inherit;
+  min-width: 0;
+  padding: 7px 9px;
+}
+.settings-form textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  resize: vertical;
+}
+.settings-form {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 1fr 1fr;
+  padding: 13px;
+}
+.settings-form label {
+  color: var(--theme-muted);
+  display: flex;
+  flex-direction: column;
+  font-size: 11px;
+  gap: 5px;
+}
+.settings-form .wide,
+.settings-form > .settings-error,
+.settings-form > .setting-copy {
+  grid-column: 1 / -1;
+}
+@media (max-width: 560px) {
+  .settings-form {
+    grid-template-columns: 1fr;
+  }
+}
+.check-row {
+  align-items: center;
+  color: var(--theme-text);
+  cursor: pointer;
+  display: flex !important;
+  flex-direction: row !important;
+  font-size: 12px !important;
+  gap: 7px !important;
+}
+.form-actions {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.row-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.row-actions button,
+.form-actions button,
+.mail-card button {
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border-strong);
+  border-radius: 7px;
+  color: var(--theme-text);
+  min-height: 30px;
+  padding: 4px 12px;
+}
+.row-actions button.primary,
+.form-actions button.primary,
+.mail-card button.primary {
+  background: var(--theme-accent);
+  border-color: var(--theme-accent);
+  color: var(--theme-on-accent);
+}
+.row-actions button.danger,
+.mail-card button.danger {
+  border-color: var(--theme-danger);
+  color: var(--theme-danger);
+}
+.row-actions button:disabled,
+.form-actions button:disabled {
+  opacity: 0.5;
+}
+.setting-row > div > small,
+.setting-row small {
+  color: var(--theme-muted);
+  display: block;
+  font-size: 11px;
+  margin-top: 2px;
+}
+.agent-card {
+  margin-bottom: 14px;
+}
+.agent-card-title {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+}
+.setting-copy.instructions {
+  border-bottom: 1px solid var(--theme-border);
+  white-space: pre-wrap;
+}
+.profile-form {
+  border-bottom: 1px solid var(--theme-border);
+}
+details.facts {
+  padding: 10px 13px;
+}
+details.facts summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.fact-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+.fact-list li {
+  align-items: baseline;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: auto auto 1fr auto;
+}
+.fact-type {
+  background: var(--theme-inset);
+  border-radius: 6px;
+  color: var(--theme-muted);
+  font-size: 10px;
+  padding: 1px 6px;
+}
+.fact-list button.icon {
+  background: none;
+  border: 0;
+  color: var(--theme-muted);
+}
+button.setting-row.note-row {
+  background: none;
+  border-left: 0;
+  border-right: 0;
+  border-top: 0;
+  color: var(--theme-text);
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+}
+button.setting-row.note-row.selected {
+  background: var(--theme-accent-soft);
+}
+.mailbox-filter {
+  width: 180px;
+}
+.mail-log {
+  list-style: none;
+  margin: 0;
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 0;
+}
+.mail-log li {
+  border-bottom: 1px solid var(--theme-border);
+  padding: 10px 13px;
+}
+.mail-log li.from-operator {
+  background: var(--theme-accent-soft);
+}
+.mail-log p,
+.mail-card p {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.mail-meta {
+  display: flex;
+  font-size: 11px;
+  gap: 10px;
+  justify-content: space-between;
+}
+.mail-meta span {
+  color: var(--theme-muted);
+}
+.mail-card {
+  border-bottom: 1px solid var(--theme-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 13px;
+}
+.mail-card .row-actions {
+  justify-content: flex-start;
+}
+
+/* The new-bot dialog. */
+.new-agent-dialog textarea {
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border-strong);
+  border-radius: 7px;
+  color: var(--theme-text);
+  min-width: 0;
+  padding: 8px 10px;
+  resize: vertical;
+  width: 100%;
+}
+.new-agent-dialog label small {
+  color: var(--theme-muted);
+  font-weight: 400;
+}
+.field-hint {
+  color: var(--theme-danger);
+  font-size: 11px;
+  margin-top: -6px;
+}
+.field-hint.subtle {
+  color: var(--theme-muted);
+}
+
+.empty .primary {
+  margin-top: 12px;
+}
+
+.agent-id {
+  background: var(--theme-inset);
+  border-radius: 5px;
+  color: var(--theme-muted);
+  font-size: 10px;
+  font-weight: 400;
+  margin-left: 6px;
+  padding: 1px 5px;
+}
+.identity-form {
+  border-bottom: 1px solid var(--theme-border);
+}
+
+/* imrs-base's own quiet lines in a conversation: started, retried. */
+.chat-message.system.note {
+  background: none;
+  border: 0;
+  color: var(--theme-muted);
+  font-size: 11px;
+  padding: 2px 0;
+  text-align: center;
+}
+
+/* Bot-to-bot mail: a card across the conversation, not a chat bubble. */
+.chat-message.bot-mail {
+  align-self: stretch;
+  background: color-mix(in srgb, var(--theme-accent) 6%, var(--theme-surface));
+  border: 1px solid color-mix(in srgb, var(--theme-accent) 35%, var(--theme-border));
+  border-left: 4px solid var(--theme-accent);
+  border-radius: 10px;
+  margin: 6px 0;
+  max-width: 100%;
+  padding: 9px 13px 10px;
+}
+.chat-message.bot-mail.failed {
+  border-left-color: var(--theme-danger);
+}
+.bot-mail-head {
+  align-items: center;
+  color: var(--theme-accent);
+  display: flex;
+  font-size: 11px;
+  gap: 7px;
+  margin-bottom: 4px;
+}
+.bot-mail-head strong {
+  color: var(--theme-text);
+}
+.bot-mail-meta {
+  color: var(--theme-muted);
+  margin-left: auto;
+}
+.chat-message.bot-mail .message-content p:first-child {
+  margin-top: 0;
+}
+.chat-message.bot-mail .message-content p:last-child {
+  margin-bottom: 0;
+}
+.head-status {
+  color: var(--theme-muted);
+  font-style: italic;
+}
+.chat-message.bot-mail header.bot-mail-head {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  position: static;
+}
+.head-core {
+  color: var(--theme-warning);
+  font-size: 0.85em;
+  margin-left: 6px;
+}
+.broom-icon {
+  flex: none;
+  vertical-align: -1px;
+}
+.warn-text {
+  color: var(--theme-warning);
+}
+
+/* Phones: the header's buttons are icons only. The words stay as the
+   tooltip and the accessible name. */
+@media (max-width: 640px) {
+  .conversation-head .pane-toggles .pane-toggle span {
+    display: none;
+  }
+  .conversation-head .pane-toggles .pane-toggle {
+    min-width: 34px;
+    justify-content: center;
+    padding-left: 9px;
+    padding-right: 9px;
+  }
+}
+
+/* Slack: a caught message or a post, a card in Slack's own purple so it never
+   reads as bot-to-bot mail. */
+.chat-message.bot-mail.slack-mail {
+  --slack: #8f3d92;
+  background: color-mix(in srgb, var(--slack) 7%, var(--theme-surface));
+  border-color: color-mix(in srgb, var(--slack) 35%, var(--theme-border));
+  border-left-color: var(--slack);
+}
+.chat-message.bot-mail.slack-mail.failed {
+  border-left-color: var(--theme-danger);
+}
+.slack-mail .bot-mail-head {
+  color: var(--slack);
+}
+.slack-rule {
+  border-top: 1px dashed color-mix(in srgb, var(--slack) 30%, var(--theme-border));
+  color: var(--theme-muted);
+  font-size: 11px;
+  margin-top: 6px;
+  padding-top: 5px;
+  white-space: pre-wrap;
+}
+.slack-dot {
+  display: inline-block;
+  margin: 0 2px 1px 0;
+  vertical-align: middle;
+}
+.slack-connect {
+  border-top: 1px solid var(--theme-border);
+}
+.slack-setup ol {
+  margin: 10px 0;
+  padding-left: 20px;
+}
+.slack-setup li {
+  margin: 4px 0;
+}
+.slack-setup p {
+  color: var(--theme-muted);
+  font-size: 12px;
+}
+.slack-manifest {
+  background: var(--theme-inset);
+  border-radius: 7px;
+  font-size: 11px;
+  max-height: 260px;
+  overflow: auto;
+  padding: 10px;
+}
+.slack-manifest-actions {
+  justify-content: flex-start;
+}
+.slack-listener .mail-meta strong span {
+  color: var(--theme-muted);
+  font-weight: 400;
+}
+.slack-filters {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.slack-by {
+  color: var(--theme-muted);
+  font-size: 11px;
+}
+.slack-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+.slack-note {
+  margin-top: -6px;
+}
+.setting-row.slack-workspace {
+  gap: 12px;
+}
+.setting-row.slack-workspace > div:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.slack-add {
+  justify-content: flex-start;
+  padding: 12px 13px;
+}
+.slack-add .fa-slack {
+  margin-right: 4px;
+}
+
+/* Settings > Usage */
+.usage-intro { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; margin-bottom: 10px; }
+.usage-card { margin-bottom: 14px; }
+.usage-plan { background: var(--theme-inset); border-radius: 20px; color: var(--theme-muted); font-size: 11px; padding: 2px 9px; }
+.usage-window { border-bottom: 1px solid var(--theme-border); display: flex; flex-direction: column; gap: 6px; padding: 10px 13px; }
+.usage-line { align-items: baseline; display: flex; gap: 10px; justify-content: space-between; }
+.usage-bar { background: var(--theme-inset); border-radius: 5px; height: 8px; overflow: hidden; }
+.usage-bar > span { background: var(--theme-accent); display: block; height: 100%; }
+.usage-bar.warn > span { background: var(--theme-warning); }
+.usage-bar.high > span { background: var(--theme-danger); }
+.usage-window small, .usage-source { color: var(--theme-muted); font-size: 11px; }
+
+/* Three tabs (Browse, Crew, Tasks) still fit next to the brand and the
+   account menu on a phone. */
+@media (max-width: 680px) {
+  .header-tabs {
+    max-width: calc(100vw - 130px);
+  }
+  .header-tabs button {
+    min-width: 0;
+    padding-left: 9px;
+    padding-right: 9px;
+  }
+}

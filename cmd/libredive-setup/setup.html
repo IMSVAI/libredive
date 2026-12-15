@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title data-t>libredive Setup</title>
+<style>
+:root { --text:#202124; --muted:#5f6368; --line:#dfe3eb; --accent:#0b57d0; --soft:#f3f6fb; --danger:#b3261e; }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+html, body { height:100%; margin:0; overflow:hidden; }
+body { display:flex; color:var(--text); background:#fff; font:14px/1.6 "Segoe UI",system-ui,sans-serif; overflow-wrap:anywhere; user-select:none; cursor:default; }
+button, input { font:inherit; color:inherit; }
+
+aside { flex:0 0 212px; display:flex; flex-direction:column; padding:32px 24px 24px; color:#fff; background:linear-gradient(160deg,#04b8ae 0%,#0077d6 48%,#0a2fc4 100%); }
+.logo { width:76px; height:76px; border-radius:20px; background:#fff; overflow:hidden; box-shadow:0 8px 22px rgba(0,20,90,.22); }
+.logo img { width:100%; height:100%; display:block; }
+.brand { margin-top:14px; font-size:24px; font-weight:700; }
+.tagline { font-size:12px; opacity:.88; }
+nav ol { list-style:none; margin:36px 0 0; padding:0; }
+nav li { display:flex; align-items:center; gap:11px; height:38px; opacity:.7; }
+nav li i { width:22px; height:22px; border:1.5px solid currentColor; border-radius:50%; font:normal 12px/19px "Segoe UI",sans-serif; text-align:center; }
+nav li.now { opacity:1; font-weight:700; }
+nav li.now i, nav li.past i { background:#fff; border-color:#fff; color:var(--accent); }
+nav li.past { opacity:.95; }
+.version { margin-top:10px; font-size:11px; opacity:.85; }
+
+main { flex:1; min-width:0; }
+.page { height:100%; display:flex; flex-direction:column; }
+.body { flex:1; min-height:0; overflow-y:auto; padding:32px 32px 18px; }
+h1 { margin:0 0 6px; font-size:22px; line-height:1.4; }
+.lead { margin:0 0 20px; color:var(--muted); }
+
+.facts { list-style:none; margin:0; padding:0; }
+.facts li { display:flex; gap:13px; padding:12px 0; border-top:1px solid var(--line); }
+.facts li:first-child { border:0; }
+.mark { flex:0 0 9px; height:9px; margin-top:7px; border-radius:50%; background:linear-gradient(135deg,#00d4bd,#0a44e8); }
+b { display:block; }
+small { display:block; color:var(--muted); font-size:12.5px; line-height:1.55; }
+.update { margin-top:12px; padding:10px 13px; border-radius:8px; background:var(--soft); font-size:12.5px; }
+
+.label { display:block; margin-bottom:6px; font-weight:700; }
+.folder { display:flex; gap:8px; margin-bottom:16px; }
+.folder input { flex:1; min-width:0; height:36px; padding:0 10px; border:1px solid var(--line); border-radius:7px; user-select:text; cursor:text; }
+.choice { display:flex; gap:11px; margin-bottom:8px; padding:10px 13px; border:1px solid var(--line); border-radius:9px; cursor:pointer; }
+.choice:has(:checked) { border-color:#9dbcf0; background:#f5f8fe; }
+input[type=checkbox] { flex:0 0 16px; width:16px; height:16px; margin:3px 0 0; accent-color:var(--accent); }
+.notice { margin:0 0 14px; padding:9px 12px; border-radius:8px; background:#fce8e6; color:var(--danger); font-size:12.5px; }
+
+.working { display:flex; flex-direction:column; justify-content:center; }
+.percent { margin:30px 0 8px; font:600 38px/1 "Segoe UI",sans-serif; color:var(--accent); }
+.track { height:10px; border-radius:5px; background:var(--soft); overflow:hidden; }
+.fill { height:100%; width:0; background:linear-gradient(90deg,#00d4bd,#0a44e8); transition:width .4s ease; }
+.status { min-height:22px; margin-top:10px; color:var(--muted); }
+
+.result { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
+.result h1 { margin:0; }
+.badge { flex:0 0 34px; height:34px; border-radius:50%; background:linear-gradient(135deg,#00c9b1,#0a57d8); color:#fff; font:700 19px/34px "Segoe UI",sans-serif; text-align:center; }
+.badge.failed { background:var(--danger); }
+.steps { list-style:none; margin:0; padding:0; }
+.steps li { padding:9px 0; border-top:1px solid var(--line); }
+.steps li:first-child { border:0; }
+.steps small { user-select:text; cursor:text; white-space:pre-line; }
+
+footer { flex:0 0 68px; display:flex; align-items:center; justify-content:flex-end; gap:8px; padding:0 24px; border-top:1px solid var(--line); }
+footer label { margin-right:auto; display:flex; gap:8px; font-size:13px; cursor:pointer; }
+button { height:36px; min-width:88px; padding:0 16px; border:1px solid var(--line); border-radius:8px; background:#fff; cursor:pointer; white-space:nowrap; }
+button:hover { background:var(--soft); }
+button.primary { border-color:var(--accent); background:var(--accent); color:#fff; font-weight:700; }
+button.primary:hover { background:#0948ad; }
+html:lang(ko) body { font-family:"Malgun Gothic","Segoe UI",sans-serif; word-break:keep-all; }
+.language { margin-top:auto; display:flex; flex-direction:column; gap:5px; font-size:11px; }
+.language select { height:28px; padding:0 5px; border:1px solid rgba(255,255,255,.55); border-radius:6px; background:rgba(255,255,255,.12); color:#fff; font:inherit; font-size:12px; cursor:pointer; }
+.language option { color:var(--text); }
+:focus-visible { outline:2px solid #79a7ee; outline-offset:2px; }
+</style>
+</head>
+<body>
+<aside>
+  <div class="logo"><img src="__LOGO__" alt=""></div>
+  <div class="brand">libredive</div>
+  <div class="tagline" data-t>AI agents on your PC</div>
+  <nav><ol id="rail">
+    <li><i>1</i><span data-t>Welcome</span></li><li><i>2</i><span data-t>Options</span></li><li><i>3</i><span data-t>Install</span></li><li><i>4</i><span data-t>Firewall</span></li><li><i>5</i><span data-t>Finish</span></li>
+  </ol></nav>
+  <label class="language"><span data-t>Language</span><select id="language"></select></label>
+  <div class="version" id="version"></div>
+</aside>
+
+<main>
+  <section class="page" id="welcome" hidden>
+    <div class="body">
+      <h1 id="welcomeTitle">Install libredive</h1>
+      <p class="lead" data-t>Chat with AI agents and control this PC locally.</p>
+      <ul class="facts">
+        <li><span class="mark"></span><div><b data-t>The libredive app</b><small data-t>Opens in its own window, not a browser tab.</small></div></li>
+        <li><span class="mark"></span><div><b data-t>Local screen control</b><small data-t>Screen control stays on this PC (127.0.0.1).</small></div></li>
+        <li><span class="mark"></span><div><b data-t>Just for your account</b><small data-t>No administrator needed. Your local data is kept.</small></div></li>
+      </ul>
+      <div class="update" id="update" hidden></div>
+    </div>
+    <footer><button type="button" data-cancel data-t>Cancel</button><button type="button" class="primary" id="toOptions" data-t>Next</button></footer>
+  </section>
+
+  <form class="page" id="options" hidden>
+    <div class="body">
+      <h1 data-t>Options</h1>
+      <p class="lead" data-t>The defaults work for most PCs.</p>
+      <p class="notice" id="notice" role="alert" hidden></p>
+      <label class="label" for="dir" data-t>Install location</label>
+      <div class="folder"><input id="dir" readonly></div>
+      <label class="choice"><input type="checkbox" id="shortcut"><span><b data-t>Add libredive to the Start menu</b></span></label>
+      <label class="choice"><input type="checkbox" id="desktop"><span><b data-t>Add a desktop shortcut</b></span></label>
+    </div>
+    <footer><button type="button" id="back" data-t>Back</button><button type="button" data-cancel data-t>Cancel</button><button class="primary" id="install" data-t>Install</button></footer>
+  </form>
+
+  <section class="page" id="progress" hidden>
+    <div class="body working">
+      <h1 data-t>Installing</h1>
+      <p class="lead" data-t>This takes about a minute. Keep this window open.</p>
+      <div class="percent" id="percent">0%</div>
+      <div class="track" id="track" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div class="fill" id="fill"></div></div>
+      <div class="status" id="status" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section class="page" id="firewall" hidden>
+    <div class="body">
+      <h1 data-t>Windows Firewall</h1>
+      <p class="lead" data-t>Next briefly starts UltraVNC Server.</p>
+      <ul class="facts">
+        <li><span class="mark"></span><div><b data-t>If Windows Firewall asks for network access, choose Cancel.</b>
+        <small data-t>Already chose Allow? That is okay. Screen control stays on this PC (127.0.0.1).</small></div></li>
+      </ul>
+    </div>
+    <footer><button class="primary" id="firewallNext" data-t>Next</button></footer>
+  </section>
+  <section class="page" id="done" hidden>
+    <div class="body">
+      <div class="result"><span class="badge" id="badge">✓</span><h1 id="doneTitle"></h1></div>
+      <ul class="steps" id="steps"></ul>
+    </div>
+    <footer>
+      <label id="openRow"><input type="checkbox" id="open"><span data-t>Open libredive when finished</span></label>
+      <button type="button" id="retry" hidden data-t>Back to options</button>
+      <button type="button" class="primary" id="finish" data-t>Finish</button>
+    </footer>
+  </section>
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const pages = ["welcome", "options", "progress", "firewall", "done"];
+  const words = __WORDS__;
+  let page = "", picks = -1, loaded = false, lang = "";
+
+  const marked = Array.from(document.querySelectorAll("[data-t]")).map((node) => [node, node.textContent]);
+  function t(english, values) {
+    let text = (words.messages[lang] || {})[english] || english;
+    for (const name in values || {}) text = text.split("{" + name + "}").join(values[name]);
+    return text;
+  }
+
+  const choice = $("language");
+  for (const item of [{ tag: "", name: "" }].concat(words.languages)) {
+    const option = document.createElement("option");
+    option.value = item.tag;
+    option.textContent = item.name;
+    choice.append(option);
+  }
+  choice.onchange = () => window.setupLanguage(choice.value);
+
+  function translate(view) {
+    lang = view.lang;
+    document.documentElement.lang = lang;
+    for (const [node, english] of marked) node.textContent = t(english);
+    choice.options[0].textContent = t("System language");
+    choice.value = view.langChoice;
+    $("version").textContent = t("Version {version}", { version: view.version });
+    $("welcomeTitle").textContent = t(view.installedVersion ? "Update libredive" : "Install libredive");
+    $("update").hidden = !view.installedVersion;
+    $("update").textContent = t("Replaces version {old} with {new}. Your data stays as it is.", { old: view.installedVersion, new: view.version });
+  }
+
+  function showPage(view) {
+    page = view.page;
+    const at = pages.indexOf(page);
+    pages.forEach((name) => { $(name).hidden = name !== page; });
+    Array.from($("rail").children).forEach((item, i) => { item.className = i === at ? "now" : i < at ? "past" : ""; });
+    if (page === "done") {
+      $("doneTitle").textContent = view.doneTitle;
+      $("badge").textContent = view.failed ? "!" : "✓";
+      $("badge").classList.toggle("failed", view.failed);
+      $("steps").replaceChildren(...(view.doneSteps || []).map((step) => {
+        const item = document.createElement("li");
+        const title = document.createElement("b");
+        const text = document.createElement("small");
+        title.textContent = step.title;
+        text.textContent = step.text;
+        item.append(title, text);
+        return item;
+      }));
+      $("openRow").hidden = view.failed;
+      $("retry").hidden = !view.failed;
+      $("finish").textContent = t(view.failed ? "Close" : "Finish");
+    }
+  }
+
+  function focusPage() {
+    const focus = { welcome: "toOptions", options: "install", firewall: "firewallNext", done: "finish" }[page];
+    if (focus) $(focus).focus();
+  }
+
+  function draw(view) {
+    if (!loaded) {
+      loaded = true;
+      for (const id of ["shortcut", "desktop", "open"]) $(id).checked = view[id];
+    }
+    if (view.dirPicks !== picks) { picks = view.dirPicks; $("dir").value = view.dir; }
+    const moved = view.page !== page, spoken = view.lang !== lang;
+    if (spoken) translate(view);
+    if (moved || spoken) showPage(view);
+    if (moved) focusPage();
+    $("notice").textContent = view.notice;
+    $("notice").hidden = !view.notice;
+    $("percent").textContent = view.percent + "%";
+    $("fill").style.width = view.percent + "%";
+    $("track").setAttribute("aria-valuenow", view.percent);
+    $("status").textContent = view.status;
+  }
+
+  // An answer can be lost while the window is dragged, so nothing waits for one.
+  function poll() {
+    if (window.setupStatus) window.setupStatus().then(draw);
+  }
+
+  $("toOptions").onclick = () => window.setupShow("options");
+  $("back").onclick = () => window.setupShow("welcome");
+  $("retry").onclick = () => window.setupShow("options");
+  $("firewallNext").onclick = () => window.setupNext();
+  $("finish").onclick = () => window.setupFinish($("open").checked);
+  document.querySelectorAll("[data-cancel]").forEach((button) => { button.onclick = () => window.setupCancel(); });
+  $("options").onsubmit = (event) => {
+    event.preventDefault();
+    window.setupInstall({ dir: $("dir").value, shortcut: $("shortcut").checked, desktop: $("desktop").checked });
+  };
+  // A file dropped on the window would replace this page.
+  for (const kind of ["dragover", "drop"]) document.addEventListener(kind, (event) => event.preventDefault());
+  document.addEventListener("contextmenu", (event) => event.preventDefault());
+
+  poll();
+  setInterval(poll, 250);
+})();
+</script>
+</body>
+</html>

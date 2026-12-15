@@ -1,0 +1,1 @@
+The build generates payload.zip here. A development build without it refuses installation.

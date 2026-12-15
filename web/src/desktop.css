@@ -1,0 +1,9 @@
+.desktop-nav{display:flex;flex-direction:column;min-height:0;width:260px;background:var(--theme-sidebar,var(--theme-bg))}
+.desktop-nav .channel-list{width:100%;max-height:45%}
+.desktop-nav .channel-list+.channel-list{flex:1;max-height:none;border-top:1px solid var(--line)}
+.desktop-nav .channel-list-head{position:sticky;top:0;z-index:1;background:inherit}
+.desktop-nav .channel-list ul{overflow:auto;min-height:0}
+.shell>header .account{margin-left:auto;justify-content:center}
+.conversation-column,.messages-area{display:flex;flex-direction:column;flex:1;min-height:0}
+@media(max-width:700px){.desktop-nav{width:34vw}.desktop-nav .channel-when{display:none}.conversation-head{padding:0 6px}}
+

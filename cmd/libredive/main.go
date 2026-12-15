@@ -1,0 +1,34 @@
+// Command libredive runs the Windows chat app and desktop tools.
+package main
+
+import (
+	"fmt"
+	"os"
+
+	"github.com/IMSVAI/libredive/internal/mcp"
+)
+
+func main() {
+	command, args := "gui", os.Args[1:]
+	if len(args) > 0 {
+		command, args = args[0], args[1:]
+	}
+	var err error
+	switch command {
+	case "mcp":
+		err = mcp.Serve(os.Stdin, os.Stdout)
+	case "gui":
+		err = runGUI(args)
+	case "vnc-check":
+		err = vncCheck(args)
+	case "vnc":
+		err = vncCmd(args)
+	default:
+		fmt.Fprintln(os.Stderr, "usage: libredive [gui | mcp | vnc-check | vnc] [options]")
+		os.Exit(2)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "libredive:", err)
+		os.Exit(1)
+	}
+}
