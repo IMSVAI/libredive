@@ -29,8 +29,17 @@ func (s *Store) Register(ctx context.Context, m *http.ServeMux) {
 		s.mu.Unlock()
 		context.AfterFunc(ctx, func() { s.mu.Lock(); defer s.mu.Unlock(); s.dropLocked() })
 	}
+	m.HandleFunc("GET /api/settings/whisper/provider", s.providerSettings)
+	m.HandleFunc("POST /api/settings/whisper/provider", s.providerSettings)
 	m.HandleFunc("GET /api/settings/whisper/models", func(w http.ResponseWriter, r *http.Request) { reply(w, s.List()) })
 	m.HandleFunc("GET /api/dictation", func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		p := s.provider
+		s.mu.Unlock()
+		if p.Provider != "" && p.Provider != "local" {
+			reply(w, frame{"available": p.valid(), "preparing": false})
+			return
+		}
 		_, err := os.Stat(filepath.Join(runtimeDir(), "whisper.dll"))
 		reply(w, frame{"available": err == nil && s.List().Active != "", "preparing": s.preparing()})
 	})
@@ -74,15 +83,21 @@ func (s *Store) socket(parent context.Context, w http.ResponseWriter, r *http.Re
 	}
 	s.mu.Lock()
 	model := s.find(s.cat.Active)
-	if model == nil || !s.installed(model) || s.recording {
+	p := s.provider
+	remote := p.Provider != "" && p.Provider != "local"
+	if s.recording || (!remote && (model == nil || !s.installed(model))) {
 		s.mu.Unlock()
 		emit(frame{"type": "error", "message": "Select an installed model and close any other recording."})
 		return
 	}
-	path := s.path(model)
+	var path, id string
+	if !remote {
+		path = s.path(model)
+		id = model.ID
+	}
 	slot := s.checkoutLocked()
 	s.mu.Unlock()
-	defer s.release(slot, model.ID)
+	defer s.release(slot, id)
 	type packet struct {
 		kind websocket.MessageType
 		data []byte
@@ -128,7 +143,7 @@ func (s *Store) socket(parent context.Context, w http.ResponseWriter, r *http.Re
 		}
 		worker = slot.worker
 	}
-	if worker == nil {
+	if worker == nil && !remote {
 		worker, err = openSession(ctx, path, false, startWorker)
 		if err == nil {
 			defer worker.close()
@@ -138,12 +153,22 @@ func (s *Store) socket(parent context.Context, w http.ResponseWriter, r *http.Re
 		emit(frame{"type": "error", "message": err.Error()})
 		return
 	}
+	st := stream{emit: emit}
+	if remote {
+		st.cloud, err = newCloud(ctx, p)
+		if err != nil {
+			emit(frame{"type": "error", "message": err.Error()})
+			return
+		}
+		defer st.cloud.close()
+	} else {
+		st.decode = worker.transcribe
+	}
 	if err = emit(frame{"type": "ready"}); err != nil {
 		return
 	}
-	decode := worker.transcribe
 	if slot != nil && slot.worker != nil {
-		decode = func(pcm []byte) (string, error) {
+		st.decode = func(pcm []byte) (string, error) {
 			stop := context.AfterFunc(ctx, slot.cancel)
 			text, err := worker.transcribe(pcm)
 			if !stop() {
@@ -152,7 +177,6 @@ func (s *Store) socket(parent context.Context, w http.ResponseWriter, r *http.Re
 			return text, err
 		}
 	}
-	st := stream{decode: decode, emit: emit}
 
 	tick := time.NewTicker(50 * time.Millisecond)
 	defer tick.Stop()
@@ -163,7 +187,7 @@ func (s *Store) socket(parent context.Context, w http.ResponseWriter, r *http.Re
 		case <-tick.C:
 			if len(queue) == 0 {
 				// Delay speculative partials on slow CPU models, including after GPU failure.
-				if model.RAMBytes >= 2*gib && !worker.gpu {
+				if !remote && model.RAMBytes >= 2*gib && !worker.gpu {
 					st.partialDelay = 4 * bytesPerSecond
 				}
 				err = st.partial()
@@ -197,7 +221,16 @@ func (s *Store) socket(parent context.Context, w http.ResponseWriter, r *http.Re
 			}
 		}
 		if err != nil {
-			emit(frame{"type": "error", "message": "Whisper could not process the audio."})
+			message := "Whisper could not process the audio."
+			if remote {
+				switch err {
+				case errNetwork, errAuth, errInput, errQuota:
+					message = err.Error()
+				default:
+					message = errNetwork.Error()
+				}
+			}
+			emit(frame{"type": "error", "message": message})
 			return
 		}
 	}

@@ -324,7 +324,7 @@ function Workspace({appearance,ready,general}:{general?:Instance;appearance:Retu
           <span>{voice.error}</span>
           <button className="dictation-dismiss" aria-label="Dismiss voice error" onClick={voice.clearError}>×</button>
         </div>}
-        <ChannelHeader channel={active} onSettings={()=>setSettings("general")}/>
+        <ChannelHeader channel={active} onSettings={dictating?undefined:()=>setSettings("general")}/>
         {active?<>
               <div className="conversation-head">
                 <div>

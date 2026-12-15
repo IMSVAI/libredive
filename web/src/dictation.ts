@@ -137,7 +137,7 @@ export function useDictation(prompt: string, setPrompt: (value: string) => void,
       mic = mock.current ? {stop(){}} : await startMic(pcm=>{
         if(!ready || ticket!==epoch.current || socket?.readyState!==WebSocket.OPEN) return;
         if (socket.bufferedAmount > 32000 * 10) {
-          setError("The speech service is falling behind. Try a smaller Whisper model in Preferences.");
+          setError("The speech service is falling behind. Try another speech provider in Settings → Agents.");
           release();
           return;
         }
@@ -155,14 +155,14 @@ export function useDictation(prompt: string, setPrompt: (value: string) => void,
     if(ticket!==epoch.current){mic.stop();return}
     try {
       socket = mock.current ? mockSocket() : new WebSocket("ws://"+location.host+"/api/dictation/ws",["dictation","bearer."+sessionStorage.token]);
-    } catch {mic.stop();setError("Could not connect to Whisper.");release();return}
+    } catch {mic.stop();setError("Could not connect to the speech service.");release();return}
     const current: Capture = { socket, mic };
     capture.current = current;
     const sent = new Set<number>();
     let queue = Promise.resolve();
     if (preparing.current) setStatus("preparing");
     current.readyTimer = window.setTimeout(()=>{
-      if(capture.current===current){setError("Whisper did not respond.");release()}
+      if(capture.current===current){setError("The speech service did not respond.");release()}
     },100_000);
     let finishTimer = 0;
 
@@ -231,7 +231,7 @@ export function useDictation(prompt: string, setPrompt: (value: string) => void,
       clearTimeout(finishTimer);
       // release() detaches a deliberate close before calling socket.close().
       setError(previous => previous || "Voice connection closed unexpectedly ("+event.code+"). "+
-        (event.reason || "Try again or select a smaller Whisper model in Preferences."));
+        (event.reason || "Try again or select another speech provider in Settings → Agents."));
       // Whatever was showing as a partial stays: it is the best we have.
       committed.current = joinText(committed.current, partial.current);
       partial.current = ""; setTranscript("");
@@ -259,7 +259,7 @@ export function useDictation(prompt: string, setPrompt: (value: string) => void,
         committed.current = joinText(committed.current, partial.current);
         partial.current = ""; setTranscript("");
         write();
-        setError("Whisper timed out while finishing. Check the draft before sending.");
+        setError("The speech service timed out while finishing. Check the draft before sending.");
         release();
       }, FINISH_WAIT_MS);
     };

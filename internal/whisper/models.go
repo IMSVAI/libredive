@@ -45,6 +45,7 @@ var models = []Model{
 }
 
 type Store struct {
+	provider  providerConfig
 	mu        sync.Mutex
 	dir, url  string
 	cat       Catalog
@@ -72,6 +73,7 @@ func NewForSetup(stateDir string, vulkanBundled bool) *Store {
 func newStore(stateDir string, h specs) *Store {
 	id, why := recommend(h)
 	s := &Store{dir: filepath.Join(stateDir, "whisper"), url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/", cat: Catalog{Recommended: id, Reason: why, Models: append([]Model(nil), models...)}}
+	s.loadProvider()
 	data, _ := os.ReadFile(filepath.Join(s.dir, "active"))
 	if m := s.find(strings.TrimSpace(string(data))); m != nil && s.installed(m) {
 		s.cat.Active = m.ID

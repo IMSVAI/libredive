@@ -138,7 +138,7 @@ export function ChannelDialog({chat,onCancel,onDone,onAgents}:{onAgents:()=>void
     </div>
   );
 }
-export function ChannelHeader({channel,onSettings}:{channel?:Instance;onSettings:()=>void}){
+export function ChannelHeader({channel,onSettings}:{channel?:Instance;onSettings?:()=>void}){
   return (
     <div className="channel-header">
       {channel && (
@@ -149,7 +149,7 @@ export function ChannelHeader({channel,onSettings}:{channel?:Instance;onSettings
           </h1>
         </div>
       )}
-      <button className="icon account" onClick={onSettings} title="Settings" aria-label="Settings"><i className="fa fa-cog"/></button>
+      <button className="icon account" disabled={!onSettings} onClick={onSettings} title="Settings" aria-label="Settings"><i className="fa fa-cog"/></button>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import SpeechProvider from "./SpeechProvider";
 import UpdatePanel from "./UpdatePanel";
 import {useState,useRef,useCallback,useEffect} from "react";
 import {api,request,errorText,AGENT_LOGINS,agentLoginLabel,pasteText,type AgentAccount,type AgentLogin,type AgentLoginImage} from "./api";
@@ -113,7 +114,7 @@ function PreferencesPanel({appearance}:{appearance:Appearance}){
           ))}
         </div>
       </div>
-      <WhisperModels />
+
     </>
   );
 }
@@ -183,6 +184,7 @@ function WhisperModels() {
 function AgentSettingsPanel() {
   return (
     <>
+      <SpeechProvider><WhisperModels /></SpeechProvider>
       <h2>Harnesses</h2>
       <div className="settings-card">
         <AgentLoginPanel showUpdates />

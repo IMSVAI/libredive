@@ -66,7 +66,7 @@ func (s *Store) dropLocked() {
 }
 
 func (s *Store) prepareLocked() {
-	if s.startGPU == nil || s.life.Err() != nil || s.recording || s.warm != nil {
+	if (s.provider.Provider != "" && s.provider.Provider != "local") || s.startGPU == nil || s.life.Err() != nil || s.recording || s.warm != nil {
 		return
 	}
 	m := s.find(s.cat.Active)
