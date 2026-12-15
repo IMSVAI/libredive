@@ -13,7 +13,7 @@ export function pathIn(lang: Lang, page: "") {
 const en = {
   home: {
     title: "Control your PC with your voice",
-    lead: "Tell your AI agent what to do in chat or voice mode. With libredive, it can see your Windows desktop and use your mouse and keyboard through a local VNC server.",
+    lead: "Tell your AI agent what to do by voice in libredive. It sees your PC’s screen and uses the mouse and keyboard to carry out your request.",
   },
   nav: {
     skip: "Skip to content",
@@ -42,7 +42,7 @@ const en = {
 const ko: typeof en = {
   home: {
     title: "말 한마디로 PC를 움직이세요",
-    lead: "libredive에서 채팅이나 음성으로 AI 에이전트에게 작업을 맡기세요. 에이전트가 이 PC의 로컬 VNC 서버를 통해 화면을 보고 마우스와 키보드를 조작합니다.",
+    lead: "libredive에서 음성으로 AI 에이전트에게 작업을 맡기세요. 에이전트가 이 PC의 화면을 보고 마우스와 키보드를 조작해 요청받은 작업을 직접 수행합니다.",
   },
   nav: {
     skip: "본문으로 건너뛰기",
