@@ -45,6 +45,7 @@ type Request struct {
 	Value       any          `json:"value"`
 	Enabled     bool         `json:"enabled"`
 	RequestID   any          `json:"requestId"`
+	Cancel      bool         `json:"cancel,omitempty"`
 	OptionID    string       `json:"optionId"`
 }
 

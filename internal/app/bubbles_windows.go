@@ -225,9 +225,12 @@ func (o *overlay) measure(width int) (int, int) {
 	return min(width, int(r.Right)+int(o.px(28))), int(r.Bottom) + int(o.px(22))
 }
 func (o *overlay) drawText(dc uintptr, r *winRect, flags uintptr) {
+	o.drawTextSize(dc, r, flags, 20)
+}
+func (o *overlay) drawTextSize(dc uintptr, r *winRect, flags uintptr, size int) {
 	face, _ := windows.UTF16PtrFromString("Segoe UI")
 	g := overlayGDI.NewProc
-	font, _, _ := g("CreateFontW").Call(o.px(20), 0, 0, 0, 500, 0, 0, 0, 1, 0, 0, 4, 0, uintptr(unsafe.Pointer(face)))
+	font, _, _ := g("CreateFontW").Call(o.px(size), 0, 0, 0, 500, 0, 0, 0, 1, 0, 0, 4, 0, uintptr(unsafe.Pointer(face)))
 	old, _, _ := g("SelectObject").Call(dc, font)
 	defer func() { g("SelectObject").Call(dc, old); g("DeleteObject").Call(font) }()
 	g("SetBkMode").Call(dc, 1)

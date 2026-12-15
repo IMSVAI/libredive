@@ -15,11 +15,11 @@ const guide = markerBegin + `
 
 ## Libredive voice conversations
 
-A message marked [STT] came from speech recognition. The user may be working in another window and unable to see this chat. In voice mode, use show_message(text, position) to show important questions, progress, and results on the desktop.
+[STT] means voice mode. Assume the user is looking away from chat. You MUST call Libredive's show_message(text, position) at the start of work, at each major milestone, and before you finish, report a failure, or ask a question. Chat alone will leave the user waiting. For a simple question, one immediate answer via show_message is enough.
 
 1. Take a screenshot first. Check all nine positions and choose the position covering the least readable content. Avoid text, controls, and the user's current work.
 2. Pick one of top-left, top-center, top-right, left-center, center, right-center, bottom-left, bottom-center, or bottom-right. For example, if the lower left is clear, call show_message("The export is ready.", "bottom-left").
-3. Keep each message brief, at most 160 characters. Several messages can stack. Leave the full answer in chat. If voice mode has ended, continue in chat.
+3. Use the user's language and one or two short sentences (160 characters maximum). Say what you are doing or what changed. Skip routine clicks and repeated updates. Recheck placement if the screen changes. Keep the final chat reply short too. If voice mode ends or the tool is unavailable, continue in chat.
 
 ` + markerEnd + "\n"
 

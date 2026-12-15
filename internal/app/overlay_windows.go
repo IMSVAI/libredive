@@ -12,6 +12,7 @@ import (
 var overlayGDI = windows.NewLazySystemDLL("gdi32.dll")
 
 type overlay struct {
+	card         *approvalCard
 	surface      layerSurface
 	alpha        uintptr
 	hwnd, module uintptr
@@ -42,7 +43,9 @@ func createOverlay(dpi int, stop func(), name string) *overlay {
 	if stop == nil {
 		style |= 0x20 /* WS_EX_TRANSPARENT */
 	} else {
-		name = "LibrediveVoice"
+		if name == "LibrediveAgentCursor" {
+			name = "LibrediveVoice"
+		}
 		o.alpha = 226
 	}
 	label, _ := windows.UTF16PtrFromString(name)
@@ -83,7 +86,20 @@ func (o *overlay) proc(hwnd, msg, wp, lp uintptr) uintptr {
 		if o.stop == nil {
 			return ^uintptr(0)
 		}
+	case 0x312:
+		if c := o.card; c != nil {
+			if c.tab && wp == c.serial {
+				c.choose(true)
+			} else if c.esc && wp == c.serial+1 {
+				c.choose(false)
+			}
+		}
+		return 0
 	case 0x201:
+		if o.card != nil {
+			o.card.click(int(int16(lp)), int(int16(lp>>16)))
+			return 0
+		}
 		if o.stop != nil {
 			o.stop()
 		}
@@ -128,9 +144,11 @@ func (v *appView) overlays(dpi int, start string, b Backend) func() {
 			procSetForegroundWin.Call(v.hwnd)
 		}
 	}
+	approval := v.bindApproval(dpi, token, board)
 	var voice *voiceWidget
 	voice = newVoiceWidget(dpi, func() {
 		v.Dispatch(func() {
+			approval.hide()
 			board.state(false, false)
 			v.chromium.Eval("window.dispatchEvent(new Event('voice-stop'))")
 			voice.hide()
@@ -156,6 +174,7 @@ func (v *appView) overlays(dpi int, start string, b Backend) func() {
 		}
 		v.Dispatch(func() {
 			if (state.Status != "listening" && state.Status != "preparing") || !voice.show(state) {
+				approval.hide()
 				board.state(false, false)
 				voice.hide()
 				restore()
@@ -175,6 +194,7 @@ func (v *appView) overlays(dpi int, start string, b Backend) func() {
 		if hasMessages {
 			messages.SetMessageHandler(nil)
 		}
+		approval.destroy()
 		board.close()
 		cursor.destroy()
 		voice.destroy()

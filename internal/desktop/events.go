@@ -86,12 +86,27 @@ func (t *timeline) convert(ev paddock.Event) (app.Event, error) {
 			t.room.AutoApprove = enabled
 		}
 		e.Type = "state"
+	case "paddock/request":
+		if p["state"] == "answered" {
+			e.Type = "permission_resolved"
+			e.RequestID = p["id"]
+		}
 	case "session/request_permission":
 		e.Type = "permission"
 		e.ID = string(msg.ID)
 		e.RequestID = msg.ID
 		e.Options = p["options"]
-		e.Title = str(child(p, "toolCall"), "title")
+		call := child(p, "toolCall")
+		e.Title = strings.TrimSpace(str(call, "title"))
+		if e.Title == "" {
+			e.Title = t.tools[str(call, "toolCallId")].Title
+		}
+		if e.Title == "" {
+			e.Title = str(child(call, "rawInput"), "command")
+		}
+		if e.Title == "" {
+			e.Title = "Permission requested for " + t.room.Image
+		}
 	case "session/update":
 		u := child(p, "update")
 		switch str(u, "sessionUpdate") {
@@ -151,6 +166,9 @@ func (t *timeline) convert(ev paddock.Event) (app.Event, error) {
 	}
 	// Hide internal wake prompts in both live queue events and replay.
 	if e.Type == "user" {
+		if strings.HasPrefix(e.Text, "[STT] ") {
+			e.Text = strings.TrimSuffix(e.Text, voiceReminder)
+		}
 		if t.room.Name == generalName && (e.Text == firstWake(0) || e.Text == firstWake(0x412)) ||
 			!t.room.Channel && (e.Text == chatWake(0) || e.Text == chatWake(0x412)) {
 			return app.Event{Sequence: ev.Sequence}, nil
@@ -195,6 +213,14 @@ func (b *Backend) Events(ctx context.Context, name string, since int64, emit fun
 				b.rooms[name] = cur
 			}
 			t.room.UpdatedAt = cur.UpdatedAt
+			b.mu.Unlock()
+		}
+		if e.Type == "permission_resolved" {
+			if e.Replay {
+				return nil
+			}
+			b.mu.Lock()
+			delete(b.approvals, name+"/"+requestKey(e.RequestID))
 			b.mu.Unlock()
 		}
 		if e.Type == "permission" && e.Replay && !pending(initial, e.RequestID) {

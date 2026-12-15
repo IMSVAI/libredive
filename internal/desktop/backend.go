@@ -247,6 +247,8 @@ func (b *Backend) create(ctx context.Context, action string, q app.Request) (app
 
 type object = map[string]any
 
+const voiceReminder = "\n[Voice mode: use Libredive show_message in the user's language at start, major steps, questions, and completion or failure. Keep the final reply brief.]"
+
 func prompt(q app.Request) ([]object, error) {
 	var parts []object
 	if q.STT {
@@ -254,7 +256,7 @@ func prompt(q app.Request) ([]object, error) {
 	}
 	if q.Text != "" {
 		if q.STT {
-			q.Text = "[STT] " + q.Text
+			q.Text = "[STT] " + q.Text + voiceReminder
 		}
 		parts = append(parts, object{"type": "text", "text": q.Text})
 	}
@@ -321,10 +323,9 @@ func (b *Backend) Do(ctx context.Context, name, action string, q app.Request) (a
 		s, err = b.client.AutoApprove(ctx, name, q.Enabled)
 	case "permission":
 		outcome := object{"outcome": "selected", "optionId": q.OptionID}
-		if q.OptionID == "" {
+		if q.Cancel || q.OptionID == "" {
 			outcome = object{"outcome": "cancelled"}
-		}
-		if err = b.restoreFocus(name, q); err != nil {
+		} else if err = b.restoreFocus(name, q); err != nil {
 			return r, err
 		}
 		err = b.client.Respond(ctx, name, q.RequestID, object{"outcome": outcome})

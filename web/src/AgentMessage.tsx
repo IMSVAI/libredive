@@ -10,7 +10,7 @@ export type ChatMessage = {
   streamId?: string;
   usageLimit?: boolean;
   requestId?: string | number;
-  options?: Array<{ optionId: string; name: string }>;
+  options?: Array<{ optionId: string; kind?: string; name: string }>;
   toolStatus?: "pending" | "in_progress" | "completed" | "failed";
   toolKind?: string;
   details?: string;
@@ -106,13 +106,7 @@ function AgentMessage({
       )}
       {message.role === "permission" && (
         <div className="permission-actions">
-          {(message.options?.length
-            ? message.options
-            : [
-                { optionId: "allow_once", name: "Allow once" },
-                { optionId: "reject_once", name: "Reject" },
-              ]
-          ).map((option) => (
+          {permissionOptions(message).map((option) => (
             <button
               key={option.optionId}
               onClick={() => onPermission(message, option.optionId)}
@@ -130,3 +124,11 @@ function AgentMessage({
 // with every key typed into the composer. Only a message that changed is drawn
 // again, so whatever is passed in has to keep its identity between renders.
 export default memo(AgentMessage);
+
+export function permissionOptions(message:ChatMessage):NonNullable<ChatMessage['options']>{ return (message.options?.length
+            ? message.options
+            : [
+                { optionId: "allow_once", name: "Allow once" },
+                { optionId: "reject_once", name: "Reject" },
+              ]
+          ); }

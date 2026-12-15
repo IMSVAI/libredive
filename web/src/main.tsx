@@ -22,7 +22,7 @@ import "./agent-controls.css";
 import "./themes.css";
 import "./workspace.css";
 import "./imrs-base.css";
-import AgentMessage, { type ChatMessage } from "./AgentMessage";
+import AgentMessage, {permissionOptions, type ChatMessage } from "./AgentMessage";
 function BroomIcon() {
   return (
     <svg className="broom-icon" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
@@ -49,6 +49,11 @@ import "./desktop.css";
 initializeTheme();
 
 function merge(lines:ChatMessage[],e:Update){
+  if(e.type==="permission_resolved")return lines.filter(m=>m.role!=="permission"||String(m.requestId)!==String(e.requestId));
+  if(e.type==="state"&&e.instance&&!e.replay&&["idle","stopped"].includes(e.instance.state)){
+    lines=lines.filter(m=>m.role!=="permission");
+    if(!e.text)return lines;
+  }
   const role=e.type==="user"?"user":e.type==="tool"?"tool":e.type==="permission"?"permission":e.type==="state"?"system":"agent";
   const id=role+":"+(e.id||e.sequence);
   const index=lines.findIndex(line=>line.id===id);
@@ -192,7 +197,7 @@ function Workspace({appearance,ready,general}:{general?:Instance;appearance:Retu
                  }
                  running=next.state==="running";
                }
-               if(!e.text)continue;
+               if(!e.text&&(!e.instance||e.replay||e.instance.state==="running"))continue;
              }
              if(!e.replay && (e.type==="delta"||e.type==="assistant") && e.text)voiceReplies.current.push(e);
              batch.push(e);
@@ -237,6 +242,32 @@ function Workspace({appearance,ready,general}:{general?:Instance;appearance:Retu
      if(ok)setMessages(prev=>prev.filter(m=>m.id!==message.id));
    }).catch(fail)
  },[name,generation]);
+ const pendingApproval=messages.find(m=>m.role==="permission"&&m.requestId!=null);
+ const [approvalRetry,retryApproval]=useState(0);
+ useEffect(()=>{
+   if(voice.status!=="listening"||!pendingApproval)return;
+   const message=pendingApproval;
+   const options=permissionOptions(message);
+   const once=(kind:string)=>options.find(o=>(o.kind||o.optionId)===kind)?.optionId;
+   const key=crypto.randomUUID();
+   const bridge=(window as Window & {chrome?:{webview?:{postMessage:(s:string)=>void}}}).chrome?.webview;
+   const show=(data:object)=>bridge?.postMessage(JSON.stringify({method:"voiceApproval",value:sessionStorage.token+"|"+JSON.stringify(data)}));
+   let answered=false;
+   function answer(event:Event){
+     const data=(event as CustomEvent).detail;
+     if(answered||data?.key!==key||typeof data.optionId!=="string")return;
+     const optionId=data.optionId;
+     if(optionId&&!options.some(o=>o.optionId===optionId))return;
+     answered=true;
+     void act("permission",{requestId:message.requestId,...(optionId?{optionId}:{cancel:true})}).then(ok=>{
+       if(ok)setMessages(prev=>prev.filter(m=>m.id!==message.id));
+     }).catch(e=>{fail(e);retryApproval(n=>n+1)});
+   }
+   window.addEventListener("voice-answer",answer);
+   show({key,title:message.text||"Permission requested",options,approve:once("allow_once"),reject:once("reject_once")});
+   return ()=>{window.removeEventListener("voice-answer",answer);show({})};
+ },[pendingApproval,voice.status,name,generation,approvalRetry]);
+
  function addAttachments(items:FileList|null){
    setAttachments(prev=>[...prev,...Array.from(items||[],file=>({id:crypto.randomUUID(),file}))]);
  }
