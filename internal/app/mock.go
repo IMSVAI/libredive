@@ -211,6 +211,7 @@ func (m *mock) Do(_ context.Context, name, a string, q Request) (Instance, error
 	return r.Instance, nil
 }
 func (m *mock) Events(ctx context.Context, name string, since int64, emit func(Event) error) error {
+	replay := true
 	t := time.NewTicker(100 * time.Millisecond)
 	defer t.Stop()
 	for {
@@ -223,11 +224,13 @@ func (m *mock) Events(ctx context.Context, name string, since int64, emit func(E
 		batch := r.log[since:]
 		m.Unlock()
 		for _, e := range batch {
+			e.Replay = replay
 			if err := emit(e); err != nil {
 				return err
 			}
 			since = e.Sequence
 		}
+		replay = false
 		select {
 		case <-ctx.Done():
 			return ctx.Err()

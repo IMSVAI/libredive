@@ -1,6 +1,10 @@
 param([Parameter(Mandatory)][string]$Destination,
-      [string]$Cache = "$PSScriptRoot\..\..\..\tools\whisper-b5907")
+      [string]$Cache)
 $ErrorActionPreference = 'Stop'
+# Resolve after parameter binding and normalize before New-Item on Windows PowerShell.
+if (!$Cache) {
+    $Cache = [IO.Path]::GetFullPath("$PSScriptRoot\..\..\..\tools\whisper-b5907")
+}
 $dest = [IO.Path]::GetFullPath((Join-Path $PWD $Destination))
 [void](New-Item -ItemType Directory -Force $Cache)
 Set-Location $Cache

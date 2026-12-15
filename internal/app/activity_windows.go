@@ -16,6 +16,9 @@ type voiceState struct {
 }
 
 func (s voiceState) presentation() (string, string) {
+	if s.Status == "preparing" {
+		return "Preparing voice…", ""
+	}
 	if !s.Running {
 		return "Listening…", ""
 	}

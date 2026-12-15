@@ -3,7 +3,7 @@ import { startMic, type Mic } from "./audio";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 // imrs dictation adapted for local Whisper and Parrot capture.
-export type DictationStatus = "idle" | "connecting" | "listening" | "finishing";
+export type DictationStatus = "idle" | "connecting" | "preparing" | "listening" | "finishing";
 
 // How long Stop waits for the transcript of what was said just before it.
 // The microphone itself is closed at once.
@@ -22,6 +22,7 @@ type Capture = {
   socket: WebSocket;
   mic: Mic;
   // Closes the microphone and waits briefly for the last transcript.
+  readyTimer?: number;
   finish?: () => void;
 };
 
@@ -33,6 +34,7 @@ export function useDictation(prompt: string, setPrompt: (value: string) => void,
   const [heard, setHeard] = useState(false);
 
   const epoch = useRef(0);
+  const preparing = useRef(false);
   const mock = useRef(false);
   const capture = useRef<Capture | null>(null);
   // The prompt is base + committed + partial. base is what was in the box
@@ -57,8 +59,8 @@ export function useDictation(prompt: string, setPrompt: (value: string) => void,
   useEffect(() => {
     let live = true;
     setAvailable(false);
-    if (scope) void api<{available:boolean;mock?:boolean}>("/dictation").then(value=>{
-      if(live){mock.current=!!value.mock;setAvailable(value.available)}
+    if (scope) void api<{available:boolean;preparing?:boolean;mock?:boolean}>("/dictation").then(value=>{
+      if(live){preparing.current=!!value.preparing;mock.current=!!value.mock;setAvailable(value.available)}
     }).catch(()=>{});
     return () => {
       live = false;
@@ -87,6 +89,7 @@ export function useDictation(prompt: string, setPrompt: (value: string) => void,
     const current = capture.current;
     capture.current = null;
     if (current) {
+      clearTimeout(current.readyTimer);
       current.mic.stop();
       if (current.socket.readyState <= WebSocket.OPEN) {
         try {
@@ -126,12 +129,13 @@ export function useDictation(prompt: string, setPrompt: (value: string) => void,
     written.current = promptRef.current;
 
     const ticket = ++epoch.current;
+    let ready = false;
     let mic: Mic;
     let socket: WebSocket | undefined;
     try {
       let last = 0;
       mic = mock.current ? {stop(){}} : await startMic(pcm=>{
-        if(ticket!==epoch.current || socket?.readyState!==WebSocket.OPEN) return;
+        if(!ready || ticket!==epoch.current || socket?.readyState!==WebSocket.OPEN) return;
         if (socket.bufferedAmount > 32000 * 10) {
           setError("The speech service is falling behind. Try a smaller Whisper model in Preferences.");
           release();
@@ -156,9 +160,10 @@ export function useDictation(prompt: string, setPrompt: (value: string) => void,
     capture.current = current;
     const sent = new Set<number>();
     let queue = Promise.resolve();
-    const readyTimer = window.setTimeout(()=>{
+    if (preparing.current) setStatus("preparing");
+    current.readyTimer = window.setTimeout(()=>{
       if(capture.current===current){setError("Whisper did not respond.");release()}
-    },30000);
+    },100_000);
     let finishTimer = 0;
 
     socket.onmessage = (event) => {
@@ -170,9 +175,14 @@ export function useDictation(prompt: string, setPrompt: (value: string) => void,
         return;
       }
       switch (frame.type) {
+        case "preparing":
+          if (!ready) setStatus("preparing");
+          break;
         case "ready":
-          clearTimeout(readyTimer);
-          setStatus((value) => (value === "connecting" ? "listening" : value));
+          ready = true;
+          preparing.current = false;
+          clearTimeout(current.readyTimer);
+          setStatus((value) => (value === "connecting" || value === "preparing" ? "listening" : value));
           break;
         case "speech.start":
           speaking.current = true;
@@ -217,7 +227,7 @@ export function useDictation(prompt: string, setPrompt: (value: string) => void,
     };
     socket.onclose = (event) => {
       if (capture.current !== current) return;
-      clearTimeout(readyTimer);
+      clearTimeout(current.readyTimer);
       clearTimeout(finishTimer);
       // release() detaches a deliberate close before calling socket.close().
       setError(previous => previous || "Voice connection closed unexpectedly ("+event.code+"). "+
@@ -232,6 +242,7 @@ export function useDictation(prompt: string, setPrompt: (value: string) => void,
     };
     current.finish = () => {
       if (finishTimer) return;
+      if (!ready) return release();
       mic.stop();
       if (capture.current !== current) return;
       if (current.socket.readyState !== WebSocket.OPEN) {
@@ -284,8 +295,9 @@ function mockSocket(): WebSocket {
     close(){},
     send(data:string){if(JSON.parse(data).type==="flush")queueMicrotask(()=>send({type:"final",reason:"flush",text:"Demo draft"}))},
   } as unknown as WebSocket;
-  setTimeout(()=>send({type:"ready"}),100);
-  setTimeout(()=>{send({type:"speech.start"});send({type:"partial",text:"Demo"})},300);
+  queueMicrotask(()=>send({type:"preparing"}));
+  setTimeout(()=>send({type:"ready"}),500);
+  setTimeout(()=>{send({type:"speech.start"});send({type:"partial",text:"Demo"})},700);
   setTimeout(()=>{
     const final = {type:"final",reason:"pause",text:"Demo voice message",utteranceId:1};
     send(final);send(final);send({type:"speech.start"});send({type:"partial",text:"Demo draft"});

@@ -10,6 +10,7 @@ import (
 
 func TestVoicePresentation(t *testing.T) {
 	for _, tc := range []struct{ data, label, detail string }{
+		{`{"status":"preparing","running":true}`, "Preparing voice…", ""},
 		{`{"running":false,"tools":[{"kind":"execute","text":"stale"}]}`, "Listening…", ""},
 		{`{"running":true}`, "Thinking…", ""},
 		{`{"running":true,"tools":[{"kind":"execute","text":"go test ./..."}]}`, "Running command…", "Running command…\ngo test ./..."},

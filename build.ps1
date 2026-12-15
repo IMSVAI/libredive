@@ -45,7 +45,7 @@ try {
         if ($LASTEXITCODE) { throw 'Cannot initialize paddock' }
     }
     $rev = git -C third_party/paddock rev-parse HEAD
-    if ($rev -ne 'fb8a03b89f59faf07d1d0580410935e4e828fdb5') { throw 'Unexpected paddock revision' }
+    if ($rev -ne '0dc5728a8091253fd4e15226eada10a547cd1694') { throw 'Unexpected paddock revision' }
     if (git -C third_party/paddock status --porcelain) { throw 'Dirty paddock checkout' }
     [void](New-Item -ItemType Directory -Force $bin)
     $whisper = & ./third_party/whisper/fetch.ps1 -Archive $WhisperArchive

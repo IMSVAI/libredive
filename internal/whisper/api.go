@@ -20,10 +20,19 @@ func reply(w http.ResponseWriter, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 func (s *Store) Register(ctx context.Context, m *http.ServeMux) {
+	if usableVulkan() {
+		s.mu.Lock()
+		s.life = ctx
+		s.idle = 3 * time.Minute
+		s.startGPU = startWorker
+		s.prepareLocked()
+		s.mu.Unlock()
+		context.AfterFunc(ctx, func() { s.mu.Lock(); defer s.mu.Unlock(); s.dropLocked() })
+	}
 	m.HandleFunc("GET /api/settings/whisper/models", func(w http.ResponseWriter, r *http.Request) { reply(w, s.List()) })
 	m.HandleFunc("GET /api/dictation", func(w http.ResponseWriter, r *http.Request) {
 		_, err := os.Stat(filepath.Join(runtimeDir(), "whisper.dll"))
-		reply(w, frame{"available": err == nil && s.List().Active != ""})
+		reply(w, frame{"available": err == nil && s.List().Active != "", "preparing": s.preparing()})
 	})
 	for pattern, action := range map[string]func(string) error{
 		"POST /api/settings/whisper/models/{id}/download": func(id string) error {
@@ -71,9 +80,9 @@ func (s *Store) socket(parent context.Context, w http.ResponseWriter, r *http.Re
 		return
 	}
 	path := s.path(model)
-	s.recording = true
+	slot := s.checkoutLocked()
 	s.mu.Unlock()
-	defer func() { s.mu.Lock(); s.recording = false; s.mu.Unlock() }()
+	defer s.release(slot, model.ID)
 	type packet struct {
 		kind websocket.MessageType
 		data []byte
@@ -107,16 +116,43 @@ func (s *Store) socket(parent context.Context, w http.ResponseWriter, r *http.Re
 			}
 		}
 	}()
-	worker, err := launch(ctx, path)
+	var worker *sessionWorker
+	if slot != nil {
+		if slot.preparing() && emit(frame{"type": "preparing"}) != nil {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-slot.done:
+		}
+		worker = slot.worker
+	}
+	if worker == nil {
+		worker, err = openSession(ctx, path, false, startWorker)
+		if err == nil {
+			defer worker.close()
+		}
+	}
 	if err != nil {
 		emit(frame{"type": "error", "message": err.Error()})
 		return
 	}
-	defer worker.close()
 	if err = emit(frame{"type": "ready"}); err != nil {
 		return
 	}
-	st := stream{decode: worker.transcribe, emit: emit}
+	decode := worker.transcribe
+	if slot != nil && slot.worker != nil {
+		decode = func(pcm []byte) (string, error) {
+			stop := context.AfterFunc(ctx, slot.cancel)
+			text, err := worker.transcribe(pcm)
+			if !stop() {
+				slot.cancel()
+			}
+			return text, err
+		}
+	}
+	st := stream{decode: decode, emit: emit}
 
 	tick := time.NewTicker(50 * time.Millisecond)
 	defer tick.Stop()

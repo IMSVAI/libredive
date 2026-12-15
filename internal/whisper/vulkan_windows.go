@@ -94,9 +94,6 @@ type sessionWorker struct {
 	gpu     bool
 }
 
-func launch(ctx context.Context, model string) (*sessionWorker, error) {
-	return openSession(ctx, model, usableVulkan(), startWorker)
-}
 func openSession(ctx context.Context, model string, gpu bool, start func(context.Context, string, bool) (decoder, error)) (*sessionWorker, error) {
 	s := &sessionWorker{ctx: ctx, model: model, gpu: gpu, start: start}
 	var err error

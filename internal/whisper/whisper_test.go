@@ -129,7 +129,11 @@ func TestLiveSocket(t *testing.T) {
 		}
 		return f
 	}
-	if f := read(); f["type"] != "ready" {
+	f := read()
+	if f["type"] == "preparing" {
+		f = read()
+	}
+	if f["type"] != "ready" {
 		t.Fatal(f)
 	}
 	wav, err := os.ReadFile(filepath.Join(dir, "jfk.wav"))

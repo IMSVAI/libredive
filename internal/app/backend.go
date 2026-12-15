@@ -55,6 +55,7 @@ type Attachment struct {
 }
 
 type Event struct {
+	Replay  bool     `json:"replay,omitempty"`
 	Command string   `json:"command,omitempty"`
 	Paths   []string `json:"paths,omitempty"`
 

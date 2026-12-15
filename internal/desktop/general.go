@@ -16,11 +16,19 @@ var generalName = "channel-" + base64.RawURLEncoding.EncodeToString([]byte("gene
 
 // Trimmed from imrs-base/internal/crew/prompt.go and channelOnboardingSection
 // in agentsmd.go. Only the initial wake has naming instructions.
-func firstWake(lang uintptr) string {
-	language := "English"
+func wakeLanguage(lang uintptr) string {
 	if lang&0x3ff == 0x12 {
-		language = "Korean"
+		return "Korean"
 	}
+	return "English"
+}
+
+func chatWake(lang uintptr) string {
+	return "You have just been started. No messages are waiting. The text you write in this turn is the first thing the operator sees. Write in " + wakeLanguage(lang) + ". In one or two short sentences, greet the operator and explain that pressing the microphone button below the input starts voice conversation mode, making it easy to control the computer. Do not use tools or take any actions."
+}
+
+func firstWake(lang uintptr) string {
+	language := wakeLanguage(lang)
 	return "You have just been started. No messages are waiting. Read AGENTS.md in your working directory. The text you write in this turn is the first thing the operator sees. Write in " + language + ". Greet the operator in one or two lines and identify this channel as #general. Introduce yourself as their personal assistant and ask what they would like to call you. Wait for their answer. Treat your id as an internal identifier. Do not suggest or invent a name."
 }
 
@@ -51,8 +59,12 @@ func (b *Backend) EnsureGeneral(ctx context.Context, preferred string) (app.Inst
 	if err != nil {
 		return app.Instance{}, err
 	}
+	return b.greet(ctx, r, firstWake)
+}
+
+func (b *Backend) greet(ctx context.Context, r app.Instance, prompt func(uintptr) string) (app.Instance, error) {
 	lang, _, _ := windows.NewLazySystemDLL("kernel32.dll").NewProc("GetUserDefaultUILanguage").Call()
-	s, err := b.client.Turn(ctx, r.Name, []object{{"type": "text", "text": firstWake(lang)}}, false)
+	s, err := b.client.Turn(ctx, r.Name, []object{{"type": "text", "text": prompt(lang)}}, false)
 	if err != nil {
 		return r, err
 	}

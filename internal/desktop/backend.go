@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/IMSVAI/libredive/internal/agents"
 	"github.com/IMSVAI/libredive/internal/app"
@@ -84,6 +85,9 @@ func asRoom(i paddock.Instance) app.Instance {
 func (b *Backend) remember(r app.Instance) app.Instance {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if old, ok := b.rooms[r.Name]; ok && !r.Channel && old.Image == r.Image && old.SessionID == r.SessionID && later(old.UpdatedAt, r.UpdatedAt) {
+		r.UpdatedAt = old.UpdatedAt
+	}
 	b.rooms[r.Name] = r
 	return r
 }
@@ -114,11 +118,14 @@ func (b *Backend) List(ctx context.Context, cursor string, limit int) (app.Catal
 	var chats []app.Instance
 	for _, i := range live {
 		r := asRoom(i)
-		if old, ok := b.room(i.Name); ok && old.SessionID == r.SessionID {
+		if old, ok := b.room(i.Name); ok && old.SessionID == r.SessionID && old.Image == r.Image {
+			if !r.Channel {
+				r.UpdatedAt = old.UpdatedAt
+			}
 			r.Title = old.Title
 			r.Preview = old.Preview
 		}
-		b.remember(r)
+		r = b.remember(r)
 		if !r.Channel {
 			chats = append(chats, r)
 		} else {
@@ -140,11 +147,21 @@ func (b *Backend) List(ctx context.Context, cursor string, limit int) (app.Catal
 		if err != nil {
 			return cat, err
 		}
-		history := mergeChats(chats, sessions, seen)
 		b.mu.Lock()
+		// An event may have arrived while provider history was being scanned.
+		// Merge the latest activity before sorting and freezing the page order.
+		for idx, r := range chats {
+			if cur, ok := b.rooms[r.Name]; ok && cur.Image == r.Image && cur.SessionID == r.SessionID {
+				chats[idx] = cur
+			}
+		}
+		history := mergeChats(chats, sessions, seen)
 		for _, row := range history {
-			if current, ok := b.rooms[row.Name]; ok && current.SessionID == row.SessionID && current.Title == current.Image {
-				current.Title = row.Title
+			if current, ok := b.rooms[row.Name]; ok && current.SessionID == row.SessionID && current.Image == row.Image {
+				if current.Title == current.Image {
+					current.Title = row.Title
+				}
+				current.UpdatedAt = row.UpdatedAt
 				b.rooms[row.Name] = current
 			}
 		}
@@ -170,17 +187,22 @@ func (b *Backend) open(ctx context.Context, name, image, cwd, session string) (a
 		return app.Instance{}, err
 	}
 	r := asRoom(i)
-	if !r.Channel {
+	if !r.Channel && session != "" {
+		// A replay starts a new adapter process, not a new conversation.
+		r.UpdatedAt = ""
 		b.mu.RLock()
 		for _, s := range b.history {
-			if s.SessionID == i.SessionID && s.Image == i.Image && s.Title != "" {
-				r.Title = s.Title
+			if s.SessionID == i.SessionID && s.Image == i.Image {
+				if s.Title != "" {
+					r.Title = s.Title
+				}
+				r.UpdatedAt = s.UpdatedAt
 				break
 			}
 		}
 		b.mu.RUnlock()
 	}
-	b.remember(r)
+	r = b.remember(r)
 	if r.Channel {
 		return r, b.save()
 	}
@@ -255,7 +277,11 @@ func (b *Backend) Do(ctx context.Context, name, action string, q app.Request) (a
 		defer b.lifecycle.Unlock()
 	}
 	if action == "create" || action == "load" {
-		return b.create(ctx, action, q)
+		r, err := b.create(ctx, action, q)
+		if err != nil || action != "create" || q.Channel {
+			return r, err
+		}
+		return b.greet(ctx, r, chatWake)
 	}
 	r, ok := b.room(name)
 	if !ok {
@@ -271,6 +297,9 @@ func (b *Backend) Do(ctx context.Context, name, action string, q app.Request) (a
 		}
 		s, err = b.client.Turn(ctx, name, parts, q.Interrupt)
 		if err == nil {
+			if !r.Channel {
+				r.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
+			}
 			text := []rune(q.Text)
 			r.Preview = string(text[:min(len(text), 100)])
 		}

@@ -144,13 +144,13 @@ func (v *appView) overlays(dpi int, start string, b Backend) func() {
 			return
 		}
 		v.Dispatch(func() {
-			if state.Status != "listening" || !voice.show(state) {
+			if (state.Status != "listening" && state.Status != "preparing") || !voice.show(state) {
 				board.state(false, false)
 				voice.hide()
 				restore()
 				return
 			}
-			board.state(true, state.Running)
+			board.state(state.Status == "listening", state.Running)
 			if !hidden {
 				hidden = true
 				procShowWindow.Call(v.hwnd, 0)

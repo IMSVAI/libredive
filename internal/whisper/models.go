@@ -50,6 +50,11 @@ type Store struct {
 	cat       Catalog
 	busy      bool
 	recording bool
+	life      context.Context
+	idle      time.Duration
+	warm      *warmSlot
+	inUse     *warmSlot
+	startGPU  func(context.Context, string, bool) (decoder, error)
 }
 
 func New(stateDir string) *Store {
@@ -117,7 +122,11 @@ func (s *Store) Select(id string) error {
 		return err
 	}
 	if err = os.Rename(f.Name(), filepath.Join(s.dir, "active")); err == nil {
-		s.cat.Active = id
+		if s.cat.Active != id {
+			s.dropLocked()
+			s.cat.Active = id
+			s.prepareLocked()
+		}
 	}
 	return err
 }
@@ -130,6 +139,9 @@ func (s *Store) Delete(id string) error {
 	}
 	if m.Downloading || s.recording {
 		return errors.New("finish dictation or downloading before deleting")
+	}
+	if id == s.cat.Active {
+		s.dropLocked()
 	}
 	if err := os.Remove(s.path(m)); err != nil && !os.IsNotExist(err) {
 		return err

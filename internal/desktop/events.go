@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/IMSVAI/libredive/internal/app"
 	"github.com/IMSVAI/libredive/internal/paddock"
@@ -142,15 +143,18 @@ func (t *timeline) convert(ev paddock.Event) (app.Event, error) {
 			t.room.ConfigOptions = u["configOptions"]
 			e.Type = "state"
 		case "session_info_update":
-			if !t.room.Channel && str(u, "title") != "" {
-				t.room.Title = str(u, "title")
+			if title := chatTitle(str(u, "title")); !t.room.Channel && title != "" {
+				t.room.Title = title
 				e.Type = "state"
 			}
 		}
 	}
-	// The setup wake is an internal prompt, never a message from the user.
-	if e.Type == "user" && t.room.Name == generalName && (e.Text == firstWake(0) || e.Text == firstWake(0x412)) {
-		return app.Event{Sequence: ev.Sequence}, nil
+	// Hide internal wake prompts in both live queue events and replay.
+	if e.Type == "user" {
+		if t.room.Name == generalName && (e.Text == firstWake(0) || e.Text == firstWake(0x412)) ||
+			!t.room.Channel && (e.Text == chatWake(0) || e.Text == chatWake(0x412)) {
+			return app.Event{Sequence: ev.Sequence}, nil
+		}
 	}
 	if e.Type == "state" {
 		snapshot := t.room
@@ -177,14 +181,30 @@ func (b *Backend) Events(ctx context.Context, name string, since int64, emit fun
 		if e.Type == "" || e.Sequence <= since {
 			return nil
 		}
-		if e.Type == "permission" && e.Sequence <= initial.LastSequence && !pending(initial, e.RequestID) {
+		e.Replay = e.Sequence <= initial.LastSequence
+		if !room.Channel && !e.Replay && (e.Type == "user" || e.Type == "delta") {
+			b.mu.Lock()
+			cur, ok := b.rooms[name]
+			if !ok || cur.SessionID != room.SessionID || cur.Image != room.Image {
+				b.mu.Unlock()
+				return context.Canceled
+			}
+			now := time.Now().UTC().Format(time.RFC3339Nano)
+			if later(now, cur.UpdatedAt) {
+				cur.UpdatedAt = now
+				b.rooms[name] = cur
+			}
+			t.room.UpdatedAt = cur.UpdatedAt
+			b.mu.Unlock()
+		}
+		if e.Type == "permission" && e.Replay && !pending(initial, e.RequestID) {
 			return nil
 		}
 		if e.Type == "permission" {
 			b.trackApproval(name, e)
 		}
 		if e.Type == "state" {
-			if e.Sequence <= initial.LastSequence {
+			if e.Replay {
 				e.Instance.State = state(initial.Turn)
 				e.Instance.AutoApprove = initial.AutoApprove
 				e.Instance.ConfigOptions = options(initial.ConfigOptions, initial.Modes)
@@ -194,14 +214,14 @@ func (b *Backend) Events(ctx context.Context, name string, since int64, emit fun
 					e.Instance.AutoApprove = snap.AutoApprove
 				}
 			}
-			t.room = *e.Instance
 			if now, ok := b.room(name); ok && now.SessionID != room.SessionID {
 				return context.Canceled
 			}
 			if e.Text != "" {
 				e.Instance.Preview = e.Text
 			}
-			b.remember(*e.Instance)
+			t.room = b.remember(*e.Instance)
+			e.Instance.UpdatedAt = t.room.UpdatedAt
 		}
 		return emit(e)
 	})

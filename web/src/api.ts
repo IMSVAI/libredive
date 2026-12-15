@@ -5,7 +5,7 @@ export type Instance = {
   bot:string;state:string;preview:string;updatedAt:string;configOptions?:ConfigOption[];autoApprove:boolean;
 };
 export type Catalog = {channels:Instance[];sessions:Instance[];images:string[];defaultCwd:string;next?:string};
-export type Update = {sequence:number;id?:string;type:string;instance?:Instance;title?:string;text?:string;
+export type Update = {replay?:boolean;sequence:number;id?:string;type:string;instance?:Instance;title?:string;text?:string;
   kind?:string;command?:string;paths?:string[];status?:ChatMessage["toolStatus"];details?:string;image?:string;requestId?:string|number;options?:ChatMessage["options"]};
 const token = location.hash.slice(1) || sessionStorage.token;
 sessionStorage.token = token;

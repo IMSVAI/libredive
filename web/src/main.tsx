@@ -1,3 +1,4 @@
+import {isLiveMessage,sessionKey,uniqueSessions} from "./chat-order";
 import {VoiceActivity} from "./voice-activity";
 import {useDictation} from "./dictation";
 import "./dictation.css";
@@ -59,21 +60,6 @@ function merge(lines:ChatMessage[],e:Update){
   const copy=lines.slice();copy[index]=message;return copy;
 }
 
-// A provider can take a turn to publish a new session. Keep local rows until
-// they appear in history, and use provider-scoped IDs across all pages.
-function sessionKey(i:Instance){
-  return i.sessionId ? JSON.stringify([i.image,i.sessionId]) : i.name;
-}
-function uniqueSessions(items:Instance[]){
-  const seen=new Set<string>();
-  return items.filter(i=>{
-    const key=sessionKey(i);
-    if(seen.has(key))return false;
-    seen.add(key);
-    return true;
-  });
-}
-
 function App(){
  const appearance=useAppearance(true);
  return <Onboarding>{(ready,general)=><Workspace appearance={appearance} ready={ready} general={general}/>}</Onboarding>;
@@ -115,7 +101,7 @@ function Workspace({appearance,ready,general}:{general?:Instance;appearance:Retu
    setListLoad(cursor?"more":"all");
    try{
      const page=await api<Catalog>("/sessions?cursor="+encodeURIComponent(cursor));
-     page.channels??=[];page.sessions??=[];page.images??=[];
+     page.channels??=[];page.sessions=uniqueSessions(page.sessions??[]);page.images??=[];
      const published=new Set(page.sessions.map(sessionKey));
      recent.current=recent.current.filter(i=>!published.has(sessionKey(i)));
      const local=recent.current;
@@ -159,6 +145,8 @@ function Workspace({appearance,ready,general}:{general?:Instance;appearance:Retu
    if(!name||active?.state==="stopped")return;
    let since=0;
    let running=active?.state==="running";
+   let room=active!;
+   let lastMessage:string|undefined;
    const controller=new AbortController();
    const {signal}=controller;
    async function follow(){
@@ -186,8 +174,9 @@ function Workspace({appearance,ready,general}:{general?:Instance;appearance:Retu
              if(e.type==="state"){
                if(e.instance){
                  const next=e.instance;
+                 room=next;
                  setActive(next);
-                 if(running && next.state!=="running" && !next.channel){
+                 if(!e.replay && running && next.state!=="running" && !next.channel){
                    rememberChat(next);
                    void list();
                  }
@@ -197,6 +186,14 @@ function Workspace({appearance,ready,general}:{general?:Instance;appearance:Retu
              }
              batch.push(e);
            }
+           // Promote only new messages, once per streamed response, never on history replay.
+           if(!room.channel && batch.some(e=>{
+             if(!isLiveMessage(e))return false;
+             const id=e.type+":"+(e.id||e.sequence);
+             if(lastMessage===id)return false;
+             lastMessage=id;
+             return true;
+           })) rememberChat({...room,updatedAt:new Date().toISOString()});
            if(batch.length)setMessages(prev=>batch.reduce(merge,prev));
          }
        }catch(e){if(!signal.aborted)fail(e)}
@@ -216,7 +213,7 @@ function Workspace({appearance,ready,general}:{general?:Instance;appearance:Retu
    const ticket=selection.current;
    const next=await api<Instance>(agentPath(name!)+"/"+action,body);
    if(!next.channel && ["turns","turns/cancel","reset","switch"].includes(action)){
-     rememberChat(next);
+     rememberChat(action==="turns"?{...next,updatedAt:new Date().toISOString()}:next);
      void list();
    }
    if(ticket!==selection.current)return false;
@@ -269,7 +266,7 @@ function Workspace({appearance,ready,general}:{general?:Instance;appearance:Retu
  const rows=(items:Instance[])=>items.map(i=>{
    if(!active||sessionKey(i)!==sessionKey(active))return i;
    // History may already have the provider's title while the stream still has a placeholder.
-   return {...active,title:i.title || active.title,preview:active.preview || i.preview};
+   return {...active,updatedAt:i.updatedAt,title:i.title || active.title,preview:active.preview || i.preview};
  });
  return <div className="shell">
    {settings?<Settings initialTab={settings} appearance={appearance} live={live} onClose={()=>setSettings("")}/>:<>
@@ -321,7 +318,7 @@ function Workspace({appearance,ready,general}:{general?:Instance;appearance:Retu
           </div>
           <div className={dictating?"composer dictating":"composer"}>
         {dictating && <div role="status" className={"dictation-status "+voice.status}>
-          <i className="dictation-dot"/>{voice.status==="listening"?"Listening":voice.status==="connecting"?"Connecting…":"Finishing…"}
+          <i className="dictation-dot"/>{voice.status==="listening"?"Listening":voice.status==="preparing"?"Preparing voice…":voice.status==="connecting"?"Connecting…":"Finishing…"}
           <meter min="0" max="1" value={voice.level}/>
           <button className="dictation-stop" disabled={voice.status==="finishing"} onClick={voice.stop}>Exit voice mode ×</button>
         </div>}
