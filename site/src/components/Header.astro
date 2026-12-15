@@ -1,12 +1,11 @@
 ---
 import Mark from "./Mark.astro";
-import { dict, pathIn, REPO, type Lang } from "../i18n";
+import { pathIn, REPO, type Lang } from "../i18n";
 interface Props {
   lang: Lang;
   page: string;
 }
-const { lang, page } = Astro.props;
-const t = dict[lang].nav;
+const { lang } = Astro.props;
 const home = pathIn(lang, "");
 ---
 
@@ -18,7 +17,6 @@ const home = pathIn(lang, "");
     </a>
     <div class="nav-side">
       <a class="repo nav-link" href={REPO}>GitHub</a>
-      <a class="btn btn-primary btn-small install-link" href="#windows">{t.download}</a>
     </div>
   </div>
 </header>
