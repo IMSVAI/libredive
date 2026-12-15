@@ -31,6 +31,7 @@ func tools() []object {
 		list = append(list, object{"name": name, "description": description, "inputSchema": input})
 	}
 	add("screenshot", "Capture the local desktop, fitted to 1280x720. Use returned image pixels for all pointer tools.", schema(object{"format": choices("jpeg", "png")}))
+	add("show_message", "In voice mode, take a screenshot first and pick the anchor covering the least readable content. Show one short message (up to 160 characters).", schema(object{"text": object{"type": "string", "minLength": 1, "maxLength": 160}, "position": choices("top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right")}, "text", "position"))
 	add("move", "Move to screenshot pixels.", pt)
 	add("click", "Click at screenshot pixels. Defaults to a single left click.", schema(object{"x": xy, "y": y, "button": button, "count": number(1, 3), "modifiers": object{"type": "array", "items": choices("ctrl", "alt", "shift", "win")}}, "x", "y"))
 	add("scroll", "Scroll by wheel notches at screenshot pixels.", schema(object{"x": xy, "y": y, "amount": number(1, 50), "direction": choices("up", "down", "left", "right")}, "x", "y", "direction"))

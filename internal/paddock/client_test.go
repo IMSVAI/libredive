@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -14,23 +16,35 @@ type route func(*http.Request) (*http.Response, error)
 
 func (r route) RoundTrip(req *http.Request) (*http.Response, error) { return r(req) }
 func TestProtocol(t *testing.T) {
-	c, err := New("npipe:////./pipe/libredive-test", "C:/work", "C:/program/libredive.exe", "C:/state")
+	dir := t.TempDir()
+	for rel, data := range map[string]string{"agents/opencode/current": "1.0.0-test", "agents/opencode/1.0.0-test/bin/opencode.exe": ""} {
+		p := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, err := New("npipe:////./pipe/libredive-test", "C:/work", "C:/program/libredive.exe", dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	c.http.Transport = route(func(r *http.Request) (*http.Response, error) {
 		w := httptest.NewRecorder()
 		switch r.URL.Path {
-		case "/v1/instances/load":
+		case "/v1/managed-instances/load":
 			var req struct {
-				SessionID  string
-				MCPServers []struct {
+				ManagedCommand []string
+				Environment    map[string]string
+				SessionID      string
+				MCPServers     []struct {
 					Command string
 					Args    []string
 					Env     []struct{ Name, Value string }
 				}
 			}
-			if json.NewDecoder(r.Body).Decode(&req) != nil || req.SessionID != "s" || len(req.MCPServers) != 1 {
+			if json.NewDecoder(r.Body).Decode(&req) != nil || len(req.ManagedCommand) != 2 || !filepath.IsAbs(req.ManagedCommand[0]) || req.Environment["OPENCODE_AUTH_CONTENT"] != "{}" || req.SessionID != "s" || len(req.MCPServers) != 1 {
 				t.Fatal("load body")
 			}
 			m := req.MCPServers[0]
@@ -55,7 +69,10 @@ func TestProtocol(t *testing.T) {
 		return w.Result(), nil
 	})
 	ctx := context.Background()
-	i, err := c.Open(ctx, "a", "codex", "", "s")
+	if _, err := c.Open(ctx, "a", "codex", "", "s"); err == nil {
+		t.Fatal("accepted missing managed agent")
+	}
+	i, err := c.Open(ctx, "a", "opencode", "", "s")
 	if err != nil || i.Name != "a" || i.SessionID != "s" {
 		t.Fatal(i, err)
 	}

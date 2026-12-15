@@ -1,0 +1,1 @@
+{"name":"imrs-claude-adapter","version":"1.0.0","private":true,"dependencies":{"@agentclientprotocol/claude-agent-acp":"0.109.1"}}

@@ -14,6 +14,9 @@ func TestBoundary(t *testing.T) {
 		path, token, origin string
 		code                int
 	}{
+		{"/api/settings/agent-logins", "", "", 401},
+		{"/api/settings/agent-logins", "secret", "https://example.org", 403},
+		{"/api/settings/agent-logins", "secret", "", 200},
 		{"/", "", "", 200}, {"/api/sessions", "", "", 401}, {"/api/sessions", "secret", "https://example.org", 403}, {"/api/sessions", "secret", "", 200},
 	} {
 		r := httptest.NewRequest("GET", "http://127.0.0.1:1234"+tc.path, nil)

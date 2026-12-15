@@ -176,24 +176,8 @@ export default function AgentConfigMenu({
                 ))}
               </div>
             ) : (
-              <div className="config-choices">
-                {orderedChoices(option.options ?? []).map((choice) => (
-                  <button
-                    key={choice.value}
-                    className={
-                      choice.value === option.currentValue ? "selected" : ""
-                    }
-                    disabled={!!saving}
-                    title={choice.description}
-                    onClick={() => void change(option, choice.value)}
-                  >
-                    {choice.name}
-                    {choice.value === option.currentValue && (
-                      <i className="fa fa-check" />
-                    )}
-                  </button>
-                ))}
-              </div>
+              <ConfigChoices choices={orderedChoices(option.options ?? [])} current={option.currentValue}
+                disabled={!!saving} onChange={value=>void change(option,value)} />
             )}
           </section>
         ))}
@@ -232,5 +216,33 @@ export default function AgentConfigMenu({
       </div>
     </details>
     </>
+  );
+}
+
+export function ConfigChoices({choices,current,disabled,onChange}:{
+  choices:Array<{value:string;name:string;description?:string;disabled?:boolean}>;
+  current:string|boolean;disabled:boolean;onChange:(value:string)=>void;
+}) {
+  return (
+    <div className="config-choices">
+      {choices.map((choice) => (
+        <button
+          key={choice.value}
+          className={
+            choice.value === current ? "selected" : ""
+          }
+          type="button"
+          aria-pressed={choice.value===current}
+          disabled={disabled || choice.disabled}
+          title={choice.description}
+          onClick={() => onChange(choice.value)}
+        >
+          {choice.name}
+          {choice.value === current && (
+            <i className="fa fa-check" />
+          )}
+        </button>
+      ))}
+    </div>
   );
 }

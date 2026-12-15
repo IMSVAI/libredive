@@ -7,25 +7,45 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 
+	"github.com/IMSVAI/libredive/internal/agents"
 	"github.com/IMSVAI/libredive/internal/app"
 	"github.com/IMSVAI/libredive/internal/paddock"
 )
 
+func (b *Backend) ReadyAgents() []string {
+	if b.Agents == nil {
+		return nil
+	}
+	return b.Agents.ReadyAgents()
+}
+func (b *Backend) StateDir() string { return filepath.Dir(b.file) }
+func (b *Backend) RegisterAgentRoutes(m *http.ServeMux) {
+	if b.Agents == nil {
+		b.Agents = agents.New(filepath.Dir(b.file))
+	}
+	b.Agents.Register(m)
+}
+
 type Backend struct {
-	client    *paddock.Client
-	cwd, file string
-	approvals map[string]approval
-	usage     usageCache
-	lifecycle sync.Mutex
-	mu        sync.RWMutex
-	rooms     map[string]app.Instance
-	history   []app.Instance
+	overlay      callbacks
+	closeVoice   context.CancelFunc
+	closeUpdates func()
+	Agents       *agents.Server
+	client       *paddock.Client
+	cwd, file    string
+	approvals    map[string]approval
+	usage        usageCache
+	lifecycle    sync.Mutex
+	mu           sync.RWMutex
+	rooms        map[string]app.Instance
+	history      []app.Instance
 }
 
 var _ app.DesktopSettings = (*Backend)(nil)
@@ -82,7 +102,7 @@ func (b *Backend) List(ctx context.Context, cursor string, limit int) (app.Catal
 	if cursor != "" {
 		var err error
 		start, err = strconv.Atoi(cursor)
-		if err != nil || start < 0 || start > 500 {
+		if err != nil || start < 0 {
 			return cat, errors.New("invalid cursor")
 		}
 	}
@@ -91,6 +111,7 @@ func (b *Backend) List(ctx context.Context, cursor string, limit int) (app.Catal
 		return cat, err
 	}
 	seen := map[string]bool{}
+	var chats []app.Instance
 	for _, i := range live {
 		r := asRoom(i)
 		if old, ok := b.room(i.Name); ok && old.SessionID == r.SessionID {
@@ -98,7 +119,9 @@ func (b *Backend) List(ctx context.Context, cursor string, limit int) (app.Catal
 			r.Preview = old.Preview
 		}
 		b.remember(r)
-		if r.Channel {
+		if !r.Channel {
+			chats = append(chats, r)
+		} else {
 			cat.Channels = append(cat.Channels, r)
 			seen[r.Image+"/"+r.SessionID] = true
 		}
@@ -117,14 +140,14 @@ func (b *Backend) List(ctx context.Context, cursor string, limit int) (app.Catal
 		if err != nil {
 			return cat, err
 		}
-		history := make([]app.Instance, 0, len(sessions))
-		for _, s := range sessions {
-			if seen[s.Image+"/"+s.SessionID] || s.LoadSession != nil && !*s.LoadSession {
-				continue
-			}
-			history = append(history, app.Instance{Image: s.Image, Bot: s.Image, SessionID: s.SessionID, CWD: s.CWD, Title: s.Title, UpdatedAt: s.UpdatedAt, State: "stopped"})
-		}
+		history := mergeChats(chats, sessions, seen)
 		b.mu.Lock()
+		for _, row := range history {
+			if current, ok := b.rooms[row.Name]; ok && current.SessionID == row.SessionID && current.Title == current.Image {
+				current.Title = row.Title
+				b.rooms[row.Name] = current
+			}
+		}
 		b.history = history
 		b.mu.Unlock()
 	}
@@ -139,6 +162,9 @@ func (b *Backend) List(ctx context.Context, cursor string, limit int) (app.Catal
 	return cat, nil
 }
 func (b *Backend) open(ctx context.Context, name, image, cwd, session string) (app.Instance, error) {
+	if err := writeGuide(cwd); err != nil {
+		return app.Instance{}, err
+	}
 	i, err := b.client.Open(ctx, name, image, cwd, session)
 	if err != nil {
 		return app.Instance{}, err
@@ -201,6 +227,9 @@ type object = map[string]any
 func prompt(q app.Request) ([]object, error) {
 	var parts []object
 	if q.Text != "" {
+		if q.STT {
+			q.Text = "[STT] " + q.Text
+		}
 		parts = append(parts, object{"type": "text", "text": q.Text})
 	}
 	for _, a := range q.Attachments {

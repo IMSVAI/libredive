@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/IMSVAI/libredive/internal/keys"
+	"github.com/IMSVAI/libredive/internal/overlay"
 	"github.com/IMSVAI/libredive/internal/rfb"
 	"github.com/IMSVAI/libredive/internal/vncserver"
 	"golang.org/x/image/draw"
@@ -22,6 +23,12 @@ import (
 
 type desktop struct{ c *rfb.Client }
 
+func stateDir() string {
+	if dir := os.Getenv("LIBREDIVE_STATE"); dir != "" {
+		return dir
+	}
+	return filepath.Join(os.Getenv("LOCALAPPDATA"), "libredive")
+}
 func (d *desktop) close() {
 	if d.c != nil {
 		d.c.Close()
@@ -97,6 +104,16 @@ func point(a object, w, h int) (int, int, error) {
 	return x * w / sw, y * h / sh, nil
 }
 func (d *desktop) call(name string, a object) ([]object, error) {
+	if name == "show_message" {
+		ev := overlay.Event{Action: name, Text: a["text"].(string), Position: a["position"].(string)}
+		if !ev.Valid() {
+			return nil, errors.New("expected 1 to 160 characters and a valid anchor")
+		}
+		if !overlay.Notify(stateDir(), ev) {
+			return nil, errors.New("voice overlay is unavailable")
+		}
+		return []object{message("Displayed at " + ev.Position)}, nil
+	}
 	frame, err := d.connect()
 	if err != nil {
 		return nil, err
@@ -143,6 +160,9 @@ func (d *desktop) call(name string, a object) ([]object, error) {
 			}
 			err = c.Click(x, y, button, integer(a, "count", 1), modifiers)
 		}
+		if err == nil {
+			overlay.Notify(stateDir(), overlay.Event{X: x, Y: y, Width: w, Height: h, Action: name})
+		}
 	case "drag":
 		x, y, e := point(a["from"].(object), w, h)
 		if e != nil {
@@ -153,6 +173,9 @@ func (d *desktop) call(name string, a object) ([]object, error) {
 			return nil, e
 		}
 		err = c.Drag(x, y, tx, ty, button, integer(a, "steps", 20), time.Duration(integer(a, "duration_ms", 400))*time.Millisecond)
+		if err == nil {
+			overlay.Notify(stateDir(), overlay.Event{X: tx, Y: ty, Width: w, Height: h, Action: name})
+		}
 	case "press_key":
 		k, e := keys.Chord(a["keys"].(string))
 		if e != nil {

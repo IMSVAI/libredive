@@ -1,8 +1,12 @@
+import {VoiceActivity} from "./voice-activity";
+import {useDictation} from "./dictation";
+import "./dictation.css";
 import {useState,useEffect,useRef,useLayoutEffect,useCallback} from "react";
 import {createRoot} from "react-dom/client";
 import {api,request,agentPath,imageLabel,errorText,type Catalog,type Instance,type Update} from "./api";
 import {ChannelList,ChannelHeader,ChannelDialog} from "./ChannelList";
 import AgentConfigMenu from "./AgentConfigMenu";
+import Onboarding from "./Onboarding";
 import Settings from "./Settings";
 import SwitchHarnessDialog from "./SwitchHarnessDialog";
 import {initializeTheme,useAppearance} from "./appearance";
@@ -55,14 +59,33 @@ function merge(lines:ChatMessage[],e:Update){
   const copy=lines.slice();copy[index]=message;return copy;
 }
 
+// A provider can take a turn to publish a new session. Keep local rows until
+// they appear in history, and use provider-scoped IDs across all pages.
+function sessionKey(i:Instance){
+  return i.sessionId ? JSON.stringify([i.image,i.sessionId]) : i.name;
+}
+function uniqueSessions(items:Instance[]){
+  const seen=new Set<string>();
+  return items.filter(i=>{
+    const key=sessionKey(i);
+    if(seen.has(key))return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 function App(){
  const appearance=useAppearance(true);
+ return <Onboarding>{(ready,general)=><Workspace appearance={appearance} ready={ready} general={general}/>}</Onboarding>;
+}
+
+function Workspace({appearance,ready,general}:{general?:Instance;appearance:ReturnType<typeof useAppearance>;ready:string[]}){
  const [catalog,setCatalog]=useState<Catalog>({channels:[],sessions:[],images:[],defaultCwd:""});
  const [active,setActive]=useState<Instance>();
  const [messages,setMessages]=useState<ChatMessage[]>([]);
  const [error,setError]=useState("");
  const [live,setLive]=useState(false);
- const [settings,setSettings]=useState(false);
+ const [settings,setSettings]=useState<""|"general"|"opencode">("");
  const [dialog,setDialog]=useState("");
  const [generation,restart]=useState(0);
  const [prompt,setPrompt]=useState("");
@@ -73,17 +96,38 @@ function App(){
  const pinned=useRef(true);
  const selection=useRef(0);
  const loading=useRef(false);
+ const [listLoad,setListLoad]=useState<"all"|"more"|"idle">("all");
+ const [pageFailed,setPageFailed]=useState(false);
+ const refreshPending=useRef(false);
+ const recent=useRef<Instance[]>([]);
+ function rememberChat(i:Instance){
+   if(i.channel)return;
+   if(!i.title || i.title===i.image || i.title==="New chat")i={...i,title:i.preview || "New chat"};
+   recent.current=uniqueSessions([i,...recent.current]);
+   setCatalog(prev=>({...prev,sessions:uniqueSessions([i,...prev.sessions])}));
+ }
  const drafts=useRef(new Map<string,{prompt:string;attachments:typeof attachments}>());
  function fail(e:unknown){setError(errorText(e,"Request failed"))}
  async function list(cursor=""){
-   if(loading.current)return;
+   if(loading.current){if(!cursor)refreshPending.current=true;return;}
    loading.current=true;
+   setPageFailed(false);
+   setListLoad(cursor?"more":"all");
    try{
      const page=await api<Catalog>("/sessions?cursor="+encodeURIComponent(cursor));
      page.channels??=[];page.sessions??=[];page.images??=[];
-     setCatalog(prev=>({...page,sessions:cursor?[...prev.sessions,...page.sessions.filter(x=>!prev.sessions.some(y=>x.sessionId===y.sessionId))]:page.sessions}));
+     const published=new Set(page.sessions.map(sessionKey));
+     recent.current=recent.current.filter(i=>!published.has(sessionKey(i)));
+     const local=recent.current;
+     setCatalog(prev=>({...page,sessions:uniqueSessions(cursor
+       ? [...prev.sessions,...page.sessions]
+       : [...local,...page.sessions,...prev.sessions])}));
      return page;
-   }catch(e){fail(e)}finally{loading.current=false}
+   }catch(e){fail(e);setPageFailed(!!cursor)}finally{
+     loading.current=false;
+     setListLoad("idle");
+     if(refreshPending.current){refreshPending.current=false;void list()}
+   }
  }
  async function open(i:Instance,loaded=false){
    const ticket=++selection.current;
@@ -96,15 +140,25 @@ function App(){
      setActive(i);setMessages([]);setDialog("");setError("");pinned.current=true;restart(v=>v+1);
    }catch(e){fail(e)}
  }
- useEffect(()=>{void list().then(page=>{
+ useEffect(()=>{
+   if(general?.name)void open(general,true);
+   void list().then(page=>{
    if(!page||selection.current)return;
    const i=page.channels[0]||page.sessions[0];
    if(i)void open(i);else setDialog("chat");
  })},[]);
  const name=active?.name;
+ const [tools,setTools]=useState<ReturnType<VoiceActivity["snapshot"]>>([]);
+ const voice=useDictation(prompt,setPrompt,settings||!name?"":name+"-"+generation,active?.state==="running",tools,async text=>{
+   await act("turns",{text,stt:true,interrupt:true});
+ });
+ const dictating=voice.status!=="idle";
  useEffect(()=>{
+   const activity=new VoiceActivity();
+   setTools([]);
    if(!name||active?.state==="stopped")return;
    let since=0;
+   let running=active?.state==="running";
    const controller=new AbortController();
    const {signal}=controller;
    async function follow(){
@@ -125,8 +179,20 @@ function App(){
              if(e.type==="error")throw Error(e.text);
              if(e.sequence<=since)continue;
              since=e.sequence;
+             if(e.type==="tool"||e.type==="state"){
+               activity.update(e);
+               setTools(activity.snapshot());
+             }
              if(e.type==="state"){
-               if(e.instance)setActive(e.instance);
+               if(e.instance){
+                 const next=e.instance;
+                 setActive(next);
+                 if(running && next.state!=="running" && !next.channel){
+                   rememberChat(next);
+                   void list();
+                 }
+                 running=next.state==="running";
+               }
                if(!e.text)continue;
              }
              batch.push(e);
@@ -149,6 +215,10 @@ function App(){
  async function act(action:string,body:unknown={}){
    const ticket=selection.current;
    const next=await api<Instance>(agentPath(name!)+"/"+action,body);
+   if(!next.channel && ["turns","turns/cancel","reset","switch"].includes(action)){
+     rememberChat(next);
+     void list();
+   }
    if(ticket!==selection.current)return false;
    if(["reset","switch","start"].includes(action))await open(next,true);
    else setActive(next);
@@ -163,7 +233,7 @@ function App(){
    setAttachments(prev=>[...prev,...Array.from(items||[],file=>({id:crypto.randomUUID(),file}))]);
  }
  async function send(){
-   if(busy||(!prompt.trim()&&!attachments.length))return;
+   if(dictating||busy||(!prompt.trim()&&!attachments.length))return;
    const ticket=selection.current;
    setBusy(true);setError("");
    try{
@@ -189,28 +259,34 @@ function App(){
  useEffect(()=>{
    function key(e:KeyboardEvent){
      if(e.key!=="Escape"||document.querySelector("dialog[open],details[open]"))return;
-     if(dialog)setDialog("");else if(settings)setSettings(false);else if(agentWorking)void cancelCurrent();
+     if(dialog)setDialog("");else if(settings)setSettings("");else if(agentWorking)void cancelCurrent();
    }
    window.addEventListener("keydown",key);
    return ()=>window.removeEventListener("keydown",key);
  },[dialog,settings,agentWorking,name]);
  const current=active?.name||"";
- const rows=(items:Instance[])=>items.map(i=>active&&(i.name===active.name||i.sessionId&&i.sessionId===active.sessionId)?active:i);
+ const images=[...catalog.images].sort((a,b)=>Number(ready.includes(b))-Number(ready.includes(a)));
+ const rows=(items:Instance[])=>items.map(i=>{
+   if(!active||sessionKey(i)!==sessionKey(active))return i;
+   // History may already have the provider's title while the stream still has a placeholder.
+   return {...active,title:i.title || active.title,preview:active.preview || i.preview};
+ });
  return <div className="shell">
-   {settings?<Settings appearance={appearance} live={live} images={catalog.images} onClose={()=>setSettings(false)}/>:<>
-    <header><div className="brand">{logo}libredive</div>
-      <button className="icon account" onClick={()=>setSettings(true)} title="Settings" aria-label="Settings"><i className="fa fa-cog"/></button>
-    </header>
+   {settings?<Settings initialTab={settings} appearance={appearance} live={live} onClose={()=>setSettings("")}/>:<>
     <div className="workspace">
       <aside className="desktop-nav">
-        <ChannelList channels={rows(catalog.channels)} current={current} onOpen={open} onAdd={()=>setDialog("channel")}/>
-        <ChannelList chat channels={rows(catalog.sessions)} current={current} onOpen={open} onAdd={()=>setDialog("chat")}
+        <ChannelList loading={listLoad==="all"} channels={rows(catalog.channels)} current={current} onOpen={open} onAdd={()=>setDialog("channel")}/>
+        <ChannelList chat loading={listLoad==="all"} paging={listLoad==="more"} failed={pageFailed} channels={rows(catalog.sessions)} current={current} onOpen={open} onAdd={()=>setDialog("chat")}
           more={catalog.next?()=>void list(catalog.next):undefined}/>
       </aside>
       <main className="conversation">
         {error&&<div className="error" role="alert" onClick={()=>setError("")}>{error}</div>}
+        {voice.error && <div className="error voice-error" role="alert">
+          <span>{voice.error}</span>
+          <button className="dictation-dismiss" aria-label="Dismiss voice error" onClick={voice.clearError}>×</button>
+        </div>}
+        <ChannelHeader channel={active} onSettings={()=>setSettings("general")}/>
         {active?<>
-          <ChannelHeader channel={active}/>
               <div className="conversation-head">
                 <div>
                   <b>
@@ -243,7 +319,12 @@ function App(){
           )}
         </div>
           </div>
-          <div className="composer">
+          <div className={dictating?"composer dictating":"composer"}>
+        {dictating && <div role="status" className={"dictation-status "+voice.status}>
+          <i className="dictation-dot"/>{voice.status==="listening"?"Listening":voice.status==="connecting"?"Connecting…":"Finishing…"}
+          <meter min="0" max="1" value={voice.level}/>
+          <button className="dictation-stop" disabled={voice.status==="finishing"} onClick={voice.stop}>Exit voice mode ×</button>
+        </div>}
         {!!attachments.length && (
           <div className="composer-attachments">
             {attachments.map(({ id, file }) => (
@@ -314,9 +395,14 @@ function App(){
             <i className="fa fa-stop" />
           </button>
         )}
+        {voice.available && <button type="button" className={"composer-action dictate"+(dictating?" active":"")}
+          aria-label="Voice mode" aria-pressed={dictating} title="Voice mode · pauses send speech to this chat"
+          disabled={busy||voice.status==="finishing"} onClick={()=>dictating?voice.stop():void voice.start()}>
+          <i className="fa fa-microphone"/>
+        </button>}
         <button
           className="send"
-          disabled={busy || (!prompt.trim() && !attachments.length)}
+          disabled={dictating || busy || (!prompt.trim() && !attachments.length)}
           onClick={() => void send()}
           title={agentWorking ? "Send now: stops the current turn and starts on this" : "Send"}
         >
@@ -334,16 +420,11 @@ function App(){
         </>:<div className="empty"><button onClick={()=>setDialog("chat")}>New chat</button></div>}
       </main>
     </div>
-    {dialog==="switch"&&active&&<SwitchHarnessDialog current={active.image} images={catalog.images} onCancel={()=>setDialog("")} onChanged={async image=>{await act("switch",{image})}}/>}
-    {(dialog==="channel"||dialog==="chat")&&<ChannelDialog chat={dialog==="chat"} images={catalog.images} dir={catalog.defaultCwd}
-       onCancel={()=>setDialog("")} onDone={i=>{void open(i,true);void list()}}/>}
+    {dialog==="switch"&&active&&<SwitchHarnessDialog current={active.image} images={images} onCancel={()=>setDialog("")} onChanged={async image=>{await act("switch",{image})}}/>}
+    {(dialog==="channel"||dialog==="chat")&&<ChannelDialog onAgents={()=>{setDialog("");setSettings("opencode")}} chat={dialog==="chat"}
+       onCancel={()=>setDialog("")} onDone={i=>{rememberChat(i);void open(i,true);void list()}}/>}
    </>}
  </div>
 }
-  const logo = (
-    <svg viewBox="120 184 566 464" width="30" height="25" aria-hidden="true" focusable="false" style={{ flex: "none" }}>
-      <path fill="currentColor" d="M 367,196 C 336,222 329,258 378,260 L 421,260 C 466,261 479,224 440,196 C 472,190 510,217 519,247 C 531,291 604,291 649,333 C 675,357 679,385 654,398 C 615,419 552,411 500,442 C 444,475 454,548 277,641 C 345,597 395,547 370,491 C 348,440 264,422 181,405 C 148,396 127,378 142,350 C 165,306 210,306 260,280 C 294,262 285,237 310,216 C 326,202 349,191 367,196 Z" />
-    </svg>
-  );
-createRoot(document.getElementById("root")!).render(<App/>);
 
+createRoot(document.getElementById("root")!).render(<App/>);

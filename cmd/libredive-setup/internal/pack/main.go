@@ -25,8 +25,8 @@ func check(err error) {
 }
 
 func main() {
-	if len(os.Args) != 4 && len(os.Args) != 5 {
-		log.Fatal("pack archive bin-dir payload [setup]")
+	if len(os.Args) != 5 && len(os.Args) != 6 {
+		log.Fatal("pack archive bin-dir payload whisper-archive [setup]")
 	}
 	raw, err := os.ReadFile(os.Args[1])
 	check(err)
@@ -35,21 +35,33 @@ func main() {
 	}
 	z, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
 	check(err)
+	runtime, err := os.ReadFile(os.Args[4])
+	check(err)
+	if fmt.Sprintf("%x", sha256.Sum256(runtime)) != "ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b" {
+		log.Fatal("Whisper SHA-256 mismatch")
+	}
+	whisper, err := zip.NewReader(bytes.NewReader(runtime), int64(len(runtime)))
+	check(err)
 	var buf bytes.Buffer
 	w := zip.NewWriter(&buf)
 	for _, name := range bundle.Names {
 		var b []byte
 		switch name {
-		case "libredive.exe", "paddock.exe":
+		case "libredive.exe", "paddock.exe", "whisper/vulkan/ggml-base.dll", "whisper/vulkan/ggml-cpu.dll", "whisper/vulkan/ggml-vulkan.dll", "whisper/vulkan/ggml.dll", "whisper/vulkan/whisper.dll":
 			b, err = os.ReadFile(filepath.Join(os.Args[2], name))
 		case "libredive.ico":
 			b, err = os.ReadFile("cmd/libredive-setup/icon.ico")
-		case "ultravnc/LICENSE.txt":
-			b, err = os.ReadFile("third_party/ultravnc/LICENSE.txt")
+		case "whisper/LICENSE.txt", "ultravnc/LICENSE.txt":
+			b, err = os.ReadFile("third_party/" + name)
 		default:
 			path := "x64/" + filepath.Base(name)
+			archive := z
+			if strings.HasPrefix(name, "whisper/") {
+				archive = whisper
+				path = "Release/" + filepath.Base(name)
+			}
 			var f *zip.File
-			for _, entry := range z.File {
+			for _, entry := range archive.File {
 				if strings.ReplaceAll(entry.Name, "\\", "/") == path {
 					f = entry
 					break
@@ -78,11 +90,11 @@ func main() {
 		check(e)
 	}
 	check(w.Close())
-	if len(os.Args) == 4 {
+	if len(os.Args) == 5 {
 		check(os.WriteFile(os.Args[3], buf.Bytes(), 0600))
 		return
 	}
-	exe, err := os.ReadFile(os.Args[4])
+	exe, err := os.ReadFile(os.Args[5])
 	check(err)
 	p, err := pe.NewFile(bytes.NewReader(exe))
 	check(err)

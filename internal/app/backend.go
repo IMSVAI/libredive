@@ -32,6 +32,7 @@ type Instance struct {
 }
 
 type Request struct {
+	STT         bool         `json:"stt,omitempty"`
 	Name        string       `json:"name"`
 	Channel     bool         `json:"channel"`
 	Image       string       `json:"image"`
@@ -54,6 +55,9 @@ type Attachment struct {
 }
 
 type Event struct {
+	Command string   `json:"command,omitempty"`
+	Paths   []string `json:"paths,omitempty"`
+
 	Sequence  int64     `json:"sequence"`
 	Type      string    `json:"type"`
 	ID        string    `json:"id,omitempty"`

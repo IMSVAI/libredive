@@ -3,6 +3,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"log"
 	"os"
@@ -35,7 +36,7 @@ var (
 
 const title = "Libredive"
 
-func window(start string) error {
+func window(ctx context.Context, start string, b Backend) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	// One window: a second start brings the first one forward.
@@ -62,9 +63,9 @@ func window(start string) error {
 	version, err := webviewloader.GetInstalledVersion()
 	switch {
 	case err != nil:
-		return openElsewhere(start, "WebView2: "+err.Error())
+		return openElsewhere(ctx, start, "WebView2: "+err.Error())
 	case version == "":
-		return openElsewhere(start, "WebView2 Runtime: not installed")
+		return openElsewhere(ctx, start, "WebView2 Runtime: not installed")
 	}
 	// No manifest: without this Windows stretches the window, blurred.
 	_, _, _ = procSetDPIAware.Call()
@@ -82,10 +83,11 @@ func window(start string) error {
 		min(420*dpi/96, width), min(480*dpi/96, height))
 	if view == nil {
 		// The runtime is there and gave no window; the library logged why.
-		return openElsewhere(start, "WebView2 "+version+": no window")
+		return openElsewhere(ctx, start, "WebView2 "+version+": no window")
 	}
 	defer view.Destroy()
 	setIcon(view.hwnd)
+	defer view.overlays(dpi, start, b)()
 	// Placed here, not with go-webview2's Center, which puts the title bar
 	// off the top of a screen shorter than the window.
 	_, _, _ = procSetWindowPos.Call(view.hwnd, 0, uintptr(x), uintptr(y), uintptr(width), uintptr(height), 0x0004) // SWP_NOZORDER
@@ -101,6 +103,10 @@ func window(start string) error {
 	view.chromium.Init(shim)
 	view.SetHtml(waitingPage("en", "Opening Libredive", "Waiting for the local app on this PC."))
 	view.Dispatch(func() { view.navigateLocal(start) })
+	// The updater invokes quit after flushing the successful apply response.
+	hwnd := view.hwnd
+	stop := context.AfterFunc(ctx, func() { procPostMessage.Call(hwnd, 0x0010, 0, 0) }) // WM_CLOSE
+	defer stop()
 	view.Run()
 	return nil
 }
@@ -115,7 +121,7 @@ func system32(name string) string {
 func openInBrowser(link string) {
 	_ = exec.Command(system32("rundll32.exe"), "url.dll,FileProtocolHandler", link).Start()
 }
-func openElsewhere(link, reason string) error {
+func openElsewhere(ctx context.Context, link, reason string) error {
 	message("Libredive could not use WebView2. Opening Microsoft Edge instead.\n\n" + reason)
 	for _, dir := range []string{os.Getenv("ProgramFiles(x86)"), os.Getenv("ProgramFiles"), os.Getenv("LOCALAPPDATA")} {
 		if dir == "" {
@@ -129,7 +135,7 @@ func openElsewhere(link, reason string) error {
 				return err
 			}
 			defer os.RemoveAll(profile)
-			return exec.Command(edge, "--user-data-dir="+profile, "--no-first-run", "--disable-background-mode", "--app="+link).Run()
+			return exec.CommandContext(ctx, edge, "--user-data-dir="+profile, "--no-first-run", "--disable-background-mode", "--app="+link).Run()
 		}
 	}
 	return errors.New("Microsoft Edge was not found")

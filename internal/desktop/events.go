@@ -15,6 +15,7 @@ type timeline struct {
 	refresh        bool
 	room           app.Instance
 	tools          map[string]app.Event
+	mcpCalls       map[string]bool
 	speaker, group string
 }
 
@@ -123,7 +124,7 @@ func (t *timeline) convert(ev paddock.Event) (app.Event, error) {
 			if v := str(u, "status"); v != "" {
 				e.Status = v
 			}
-			if e.Status == "" || e.Status == "in_progress" {
+			if e.Status == "" {
 				e.Status = "pending"
 			}
 			if detail, img := textOf(u["content"]); detail != "" || img != "" {
@@ -133,6 +134,7 @@ func (t *timeline) convert(ev paddock.Event) (app.Event, error) {
 				data, _ := json.MarshalIndent(raw, "", "  ")
 				e.Details = string(data)
 			}
+			t.toolActivity(&e, u)
 			t.tools[key] = e
 		case "current_mode_update":
 			e.Type = "state"
@@ -145,6 +147,10 @@ func (t *timeline) convert(ev paddock.Event) (app.Event, error) {
 				e.Type = "state"
 			}
 		}
+	}
+	// The setup wake is an internal prompt, never a message from the user.
+	if e.Type == "user" && t.room.Name == generalName && (e.Text == firstWake(0) || e.Text == firstWake(0x412)) {
+		return app.Event{Sequence: ev.Sequence}, nil
 	}
 	if e.Type == "state" {
 		snapshot := t.room

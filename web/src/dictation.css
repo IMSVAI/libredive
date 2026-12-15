@@ -1,0 +1,137 @@
+/* Dictation in the agent composer. While the microphone is open the whole
+   composer says so — red outline and glow, a status line with a live level
+   meter, and a Stop button — so nobody talks into a box that is not
+   listening, or forgets one that is. */
+
+.dictate {
+  background: var(--theme-inset);
+  color: var(--theme-muted);
+  margin-right: 7px;
+  position: relative;
+}
+@media (hover: hover) {
+  .dictate:hover {
+    background: var(--theme-hover);
+    color: var(--theme-text);
+  }
+}
+.dictate.active,
+.dictate.active:hover {
+  background: var(--theme-danger);
+  color: var(--theme-surface);
+}
+.dictate.active::after {
+  animation: dictation-ring 1.4s ease-out infinite;
+  border: 2px solid var(--theme-danger);
+  border-radius: 50%;
+  content: "";
+  inset: -2px;
+  pointer-events: none;
+  position: absolute;
+}
+
+.composer.dictating,
+.composer.dictating:focus-within {
+  border-color: var(--theme-danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-danger) 18%, transparent);
+}
+
+.dictation-status {
+  align-items: center;
+  color: var(--theme-danger);
+  display: flex;
+  flex: 0 0 100%;
+  font-size: 11px;
+  font-weight: 600;
+  gap: 8px;
+  padding: 0 0 6px;
+}
+.dictation-status.connecting,
+.dictation-status.finishing {
+  color: var(--theme-muted);
+}
+.dictation-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dictation-dot {
+  animation: dictation-pulse 1s ease-in-out infinite;
+  background: currentColor;
+  border-radius: 50%;
+  flex: none;
+  height: 9px;
+  width: 9px;
+}
+.dictation-meter {
+  align-items: center;
+  display: flex;
+  gap: 2px;
+  height: 16px;
+}
+.dictation-meter i {
+  background: currentColor;
+  border-radius: 2px;
+  height: calc(3px + 13px * var(--level, 0) * var(--weight, 1));
+  transition: height 80ms linear;
+  width: 3px;
+}
+.dictation-stop {
+  align-items: center;
+  background: var(--theme-danger);
+  border-radius: 999px;
+  color: var(--theme-surface);
+  display: flex;
+  font-size: 11px;
+  font-weight: 600;
+  gap: 5px;
+  margin-left: auto;
+  padding: 3px 10px;
+}
+.dictation-stop:disabled {
+  opacity: 0.5;
+}
+.dictation-dismiss {
+  color: var(--theme-muted);
+  margin-left: auto;
+  padding: 2px 6px;
+}
+
+@keyframes dictation-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+@keyframes dictation-ring {
+  from {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dictation-dot,
+  .dictate.active::after {
+    animation: none;
+  }
+}
+
+/* Desktop only: phones and tablets have dictation on their own keyboards. */
+@media (pointer: coarse), (max-width: 680px) {
+  .dictate,
+  .dictation-status {
+    display: none;
+  }
+}
+
+.whisper-model { flex-wrap:wrap; gap:8px }
+.whisper-model > span { display:flex; gap:10px; align-items:center }
+.whisper-model progress { width:90px }
+@media (pointer:coarse), (max-width:680px) {
+  .composer .dictate,.composer .dictation-status { display:flex }
+}
+.voice-error { display:flex; align-items:center; gap:12px; overflow-wrap:anywhere; }

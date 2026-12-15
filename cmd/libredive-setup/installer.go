@@ -26,7 +26,7 @@ func shell(dir, action string, opts options) error {
 	}
 	ps := filepath.Join(os.Getenv("SystemRoot"), `System32\WindowsPowerShell\v1.0\powershell.exe`)
 	c := exec.Command(ps, "-STA", "-NoProfile", "-NonInteractive", "-Command", string(script))
-	c.Env = append(os.Environ(), "LIBREDIVE_DIR="+dir, "LIBREDIVE_ACTION="+action, "LD_PID="+strconv.Itoa(os.Getpid()), "LD_NO_START="+strconv.FormatBool(opts.noShortcut), "LD_NO_DESKTOP="+strconv.FormatBool(opts.noDesktop))
+	c.Env = append(os.Environ(), "LIBREDIVE_DIR="+dir, "LD_VERSION="+version, "LIBREDIVE_ACTION="+action, "LD_PID="+strconv.Itoa(os.Getpid()), "LD_NO_START="+strconv.FormatBool(opts.noShortcut), "LD_NO_DESKTOP="+strconv.FormatBool(opts.noDesktop))
 	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	if b, e := c.CombinedOutput(); e != nil {
 		return fmt.Errorf("Windows integration: %w\n%s", e, b)

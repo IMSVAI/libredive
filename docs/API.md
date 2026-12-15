@@ -59,3 +59,16 @@ Each event is one flushed JSON line with an increasing positive sequence. Reconn
 
 The mock simulates tools and replies without executing commands or persisting attachments. Real Paddock integration belongs to the adapter.
 
+
+## Local Whisper dictation
+
+The desktop backend registers these routes through `RegisterDictationRoutes(*http.ServeMux)`.
+All HTTP requests use the existing per-run bearer token.
+
+- GET /api/settings/whisper/models returns `{active:string,recommended:string,reason?:string,models:[{id:string,label:string,sizeBytes:number,ramBytes:number,installed:boolean,downloading?:boolean,downloadedBytes?:number,error?:string}]}`. Empty active means no model selected. The backend supplies the hardware recommendation.
+- POST /api/settings/whisper/models/{id}/download starts an asynchronous download. Poll the list while downloading.
+- POST /api/settings/whisper/models/{id}/select activates an installed model.
+- DELETE /api/settings/whisper/models/{id} removes the model and clears active if selected. Mutations take empty bodies and return 2xx on success. Refresh the list after each mutation.
+- GET /api/dictation returns `{available:boolean}` when queried by the composer.
+- WS /api/dictation/ws accepts the same loopback Origin and Host as the page. The browser offers protocols `dictation` and `bearer.<token>`. The app validates and strips the credential before the backend accepts `dictation`. Never include the credential in a URL.
+- Client sends binary signed PCM16 little-endian, 16 kHz mono, and JSON control frames with type `flush` (request final) or `stop` (release). Server JSON types follow imrs. Send `ready`, then `speech.start` before each utterance, optional `partial` frames and a `final` frame with text. Send `error` with message on failure. Each final includes numeric `utteranceId` and `reason`. A natural `pause` sends only the finalized utterance once through the current turn endpoint with `stt:true` and keeps listening. The backend annotates the agent prompt with [STT]. Explicit exit requests a `flush` and appends remaining speech to the draft without sending. Keyboard messages omit stt.

@@ -26,10 +26,12 @@ func RunWithBackend(args []string, b Backend) error {
 	key := make([]byte, 32)
 	rand.Read(key)
 	token := hex.EncodeToString(key)
-	s := http.Server{Handler: handler(host, token, b), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second}
+	ctx, quit := context.WithCancel(context.Background())
+	defer quit()
+	s := http.Server{Handler: handlerWithQuit(host, token, b, quit), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second}
 	defer s.Close()
 	go s.Serve(l)
-	return window("http://" + host + "/#" + token)
+	return window(ctx, "http://"+host+"/#"+token, b)
 }
 
 type DesktopSettings interface {
@@ -38,7 +40,19 @@ type DesktopSettings interface {
 }
 
 func handler(host, token string, b Backend) http.Handler {
+	return handlerWithQuit(host, token, b, nil)
+}
+func handlerWithQuit(host, token string, b Backend, quit func()) http.Handler {
 	mux := http.NewServeMux()
+	if u, ok := b.(interface{ RegisterUpdateRoutes(*http.ServeMux, func()) }); ok && quit != nil {
+		u.RegisterUpdateRoutes(mux, quit)
+	}
+	if d, ok := b.(interface{ RegisterDictationRoutes(*http.ServeMux) }); ok {
+		d.RegisterDictationRoutes(mux)
+	}
+	if a, ok := b.(interface{ RegisterAgentRoutes(*http.ServeMux) }); ok {
+		a.RegisterAgentRoutes(mux)
+	}
 	path := ""
 	if dir, err := os.UserCacheDir(); err == nil {
 		path = filepath.Join(dir, "libredive", "appearance.theme")
@@ -46,6 +60,9 @@ func handler(host, token string, b Backend) http.Handler {
 	appearance := loadAppearance(path)
 	mux.HandleFunc("GET /api/settings/appearance", appearance.getAppearance)
 	mux.HandleFunc("PUT /api/settings/appearance", appearance.putAppearance)
+	if setup, ok := b.(onboardingBackend); ok {
+		registerOnboarding(mux, setup)
+	}
 	mux.Handle("GET /", http.FileServerFS(web.Files))
 	for _, route := range []string{"health", "usage"} {
 		mux.HandleFunc("GET /api/"+route, func(w http.ResponseWriter, r *http.Request) {
@@ -125,7 +142,7 @@ func handler(host, token string, b Backend) http.Handler {
 	mux.HandleFunc("POST /api/instances/load", post)
 	mux.HandleFunc("POST /api/instances/{name}/{action...}", post)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; connect-src 'self' ws://"+host+"; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -134,7 +151,15 @@ func handler(host, token string, b Backend) http.Handler {
 			http.Error(w, "forbidden", 403)
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/api/") {
+		if r.URL.Path == "/api/dictation/ws" {
+			// Browsers cannot set Authorization on a WebSocket upgrade.
+			protocols := strings.Split(r.Header.Get("Sec-WebSocket-Protocol"), ",")
+			if origin != "http://"+host || !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") || len(protocols) != 2 || strings.TrimSpace(protocols[0]) != "dictation" || strings.TrimSpace(protocols[1]) != "bearer."+token {
+				http.Error(w, "unauthorized", 401)
+				return
+			}
+			r.Header.Set("Sec-WebSocket-Protocol", "dictation")
+		} else if strings.HasPrefix(r.URL.Path, "/api/") {
 			if r.Header.Get("Authorization") != "Bearer "+token {
 				http.Error(w, "unauthorized", 401)
 				return

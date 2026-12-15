@@ -19,6 +19,13 @@ import (
 	"github.com/IMSVAI/libredive/internal/supervisor"
 )
 
+func TestMain(m *testing.M) {
+	if os.Getenv("LIBREDIVE_FIXTURE") == "1" && len(os.Args) == 2 && os.Args[1] == "acp" {
+		os.Args[1] = "-test.run=^TestACPFixture$"
+	}
+	os.Exit(m.Run())
+}
+
 // The fixture runs inside Paddock as a local ACP agent. No screenshots or
 // credentials leave the machine. Real desktop input is deliberately excluded.
 func TestACPFixture(t *testing.T) {
@@ -98,10 +105,24 @@ func TestDesktopTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	argv, _ := json.Marshal([]string{self, "-test.run=^TestACPFixture$"})
-	t.Setenv("LIBREDIVE_FIXTURE", "1")
-	t.Setenv("PADDOCK_IMAGE_CODEX_COMMAND", string(argv))
 	dir := t.TempDir()
+	root := filepath.Join(dir, "agents")
+	t.Setenv("PADDOCK_MANAGED_AGENTS_DIR", root)
+	target := filepath.Join(root, "opencode", "1.0.0-test", "bin", "opencode.exe")
+	if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
+		t.Fatal(err)
+	}
+	binary, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(target, binary, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(root, "opencode", "current"), []byte("1.0.0-test"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("LIBREDIVE_FIXTURE", "1")
 	t.Setenv("USERPROFILE", dir)
 	chats, e := ChatDir()
 	if e != nil {
@@ -123,14 +144,14 @@ func TestDesktopTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	room, err := b.Do(ctx, "", "create", app.Request{Image: "codex", Channel: true, Name: "테스트"})
+	room, err := b.Do(ctx, "", "create", app.Request{Image: "opencode", Channel: true, Name: "테스트"})
 	if err != nil || !room.Channel || room.Title != "테스트" {
 		t.Fatal(room, err)
 	}
 	if room.CWD != filepath.Join(dir, ".libredive", "channels", room.Title) {
 		t.Fatal(room.CWD)
 	}
-	chat, e := b.Do(ctx, "", "create", app.Request{Image: "codex"})
+	chat, e := b.Do(ctx, "", "create", app.Request{Image: "opencode"})
 	if e != nil || chat.CWD != chats {
 		t.Fatal(chat.CWD, e)
 	}

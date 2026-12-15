@@ -1,30 +1,32 @@
 import {useState,useRef,useEffect} from "react";
-import {type Instance,api,when,errorText,imageLabel} from "./api";
+import {type Instance,api,when,errorText,AGENT_LOGINS,agentLoginLabel} from "./api";
 import {Spinner} from "./ui";
 import "./channels.css";
+import {ConfigChoices} from "./AgentConfigMenu";
 
-export function ChannelList({channels,current,onOpen,onAdd,chat,more}:{
+export function ChannelList({channels,current,onOpen,onAdd,chat,more,loading,paging,failed}:{
+ loading:boolean;paging?:boolean;failed?:boolean;
  channels:Instance[];current:string;onOpen:(i:Instance)=>void;onAdd:()=>void;chat?:boolean;more?:()=>void;
 }){
  const end=useRef<HTMLLIElement>(null);
  useEffect(()=>{
-   if(!more||!end.current)return;
+   if(!more||loading||paging||failed||!end.current)return;
    const observer=new IntersectionObserver(([entry])=>{if(entry.isIntersecting)more()});
    observer.observe(end.current);
    return ()=>observer.disconnect();
- },[more]);
- return (<nav className="channel-list" aria-label={chat?"Chats":"Channels"}>
+ },[more,loading,paging,failed]);
+ return (<nav className="channel-list" aria-busy={loading||!!paging} aria-label={chat?"Chats":"Channels"}>
    <ChannelListHeader title={chat?"Chats":"Channels"} addLabel={chat?"New chat":"Add a channel"} onAdd={onAdd}/>
+        {loading && <div className="list-loading"><Spinner compact label={chat?"Loading chats…":"Loading channels…"} /></div>}
         <ul>
           {channels.map((channel) => {
             const isCurrent = (channel.name||channel.sessionId)===current;
             return (
-              <li key={channel.name||channel.sessionId}>
+              <li key={channel.sessionId ? JSON.stringify([channel.image,channel.sessionId]) : channel.name}>
                 <button
                   className={["channel-item", isCurrent ? "current" : "", ""].filter(Boolean).join(" ")}
                   aria-current={isCurrent ? "page" : undefined}
                   onClick={() => onOpen(channel)}
-                  title={channel.cwd || undefined}
                 >
                   <span className="channel-row">
                     <span className="channel-hash" aria-hidden="true">{chat?"":"#"}</span>
@@ -41,7 +43,10 @@ export function ChannelList({channels,current,onOpen,onAdd,chat,more}:{
               </li>
             );
           })}
-          {more && <li ref={end}><Spinner compact /></li>}
+          {more && <li ref={end} style={{minHeight:1}}>
+            {paging && <div className="list-loading"><Spinner compact label="Loading more chats…" /></div>}
+            {failed && <button onClick={more}>Retry loading chats</button>}
+          </li>}
         </ul>
     </nav>
   );
@@ -56,18 +61,27 @@ export function ChannelListHeader({ title, addLabel, onAdd }: { title: string; a
     </button>
   </div>;
 }
-export function ChannelDialog({chat,images,dir,onCancel,onDone}:{chat:boolean;images:string[];dir:string;onCancel:()=>void;onDone:(i:Instance)=>void}){
+export function ChannelDialog({chat,onCancel,onDone,onAgents}:{onAgents:()=>void;chat:boolean;onCancel:()=>void;onDone:(i:Instance)=>void}){
  const [title,setTitle]=useState("");
- const [cwd,setCwd]=useState(chat ? dir : "");
- const [image,setImage]=useState(images[0]);
+ const [image,setImage]=useState("");
+ const [ready,setReady]=useState<string[]>();
+ useEffect(()=>{
+   let live=true;
+   api<{ready:string[]}>("/onboarding").then(status=>{
+     if(!live)return;
+     setReady(status.ready);
+     setImage(status.ready.find(id=>AGENT_LOGINS.some(agent=>agent===id))||"");
+   }).catch(e=>{if(live)setError(errorText(e,"Could not check agents"))});
+   return ()=>{live=false};
+ },[]);
  const [saving,setSaving]=useState(false);
  const [error,setError]=useState("");
  const trimmed=chat||title.trim();
  async function submit(event:React.FormEvent){
    event.preventDefault();
-   if(!trimmed||saving)return;
+   if(!trimmed||saving||!ready?.includes(image))return;
    setSaving(true);
-   try{onDone(await api<Instance>("/instances",{name:title.trim(),cwd:cwd.trim(),image,channel:!chat}))}
+   try{onDone(await api<Instance>("/instances",{name:title.trim(),cwd:"",image,channel:!chat}))}
    catch(e){setError(errorText(e,"Could not create session"));setSaving(false)}
  }
   return (
@@ -100,16 +114,23 @@ export function ChannelDialog({chat,images,dir,onCancel,onDone}:{chat:boolean;im
             />
           </div>
         </label>)}
-        <label>Harness<select value={image} onChange={e=>setImage(e.target.value)} required>
-          {images.map(v=><option key={v} value={v}>{imageLabel(v)}</option>)}
-        </select></label>
-        <label>Working directory<input value={cwd} onChange={e=>setCwd(e.target.value)} placeholder={chat ? dir : "~/.libredive/channels/{channelid}"} required={chat} /></label>
+        <section className="config-option" role="group" aria-label="Harness">
+          <h3>Harness</h3>
+          <ConfigChoices current={image} onChange={setImage} disabled={saving}
+            choices={AGENT_LOGINS.map(value=>({value,name:agentLoginLabel[value],
+              disabled:!ready?.includes(value),
+              description:ready?.includes(value)?undefined:"Set up this agent in Settings → Agents"}))} />
+          {!ready && !error && <Spinner compact label="Checking agents…" />}
+          {ready && AGENT_LOGINS.some(id=>!ready.includes(id)) &&
+            <div className="setting-copy"><button type="button" disabled={saving} onClick={onAgents}
+              style={{borderRadius:6,fontSize:11,minHeight:26,padding:"2px 6px"}}>Go to Agent Settings</button></div>}
+        </section>
         {error && <div className="error">{error}</div>}
         <footer>
           <button type="button" onClick={onCancel} disabled={saving}>
             Cancel
           </button>
-          <button className="primary" disabled={saving || !trimmed}>
+          <button className="primary" disabled={saving || !trimmed || !ready?.includes(image)}>
             {saving ? <Spinner label="Saving…" compact /> : chat ? "New chat" : "Create channel"}
           </button>
         </footer>
@@ -117,7 +138,7 @@ export function ChannelDialog({chat,images,dir,onCancel,onDone}:{chat:boolean;im
     </div>
   );
 }
-export function ChannelHeader({channel}:{channel:Instance}){
+export function ChannelHeader({channel,onSettings}:{channel?:Instance;onSettings:()=>void}){
   return (
     <div className="channel-header">
       {channel && (
@@ -128,6 +149,7 @@ export function ChannelHeader({channel}:{channel:Instance}){
           </h1>
         </div>
       )}
+      <button className="icon account" onClick={onSettings} title="Settings" aria-label="Settings"><i className="fa fa-cog"/></button>
     </div>
   );
 }

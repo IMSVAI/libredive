@@ -2,6 +2,9 @@
 
 package app
 
-import "errors"
+import (
+	"context"
+	"errors"
+)
 
-func window(string) error { return errors.New("requires Windows") }
+func window(context.Context, string, Backend) error { return errors.New("requires Windows") }

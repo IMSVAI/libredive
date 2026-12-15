@@ -9,6 +9,7 @@ package main
 // Common Controls 6 manifest, since the program carries no manifest.
 
 import (
+	"context"
 	"os"
 
 	"runtime"
@@ -249,19 +250,23 @@ func messageBox(owner windows.HWND, text string, flags uintptr) uintptr {
 
 // gui is the wizard's window and its controls.
 type gui struct {
-	in     *installer
-	w      *wizard
-	hwnd   windows.HWND
-	dpi    int32
-	font   uintptr
-	title  uintptr
-	brush  uintptr
-	pages  map[wizardPage][]windows.HWND
-	ctl    map[string]windows.HWND
-	mu     sync.Mutex
-	pct    int
-	status string
-	done   bool
+	store        modelStore
+	models       []modelChoice
+	stopModel    context.CancelFunc
+	modelWarning string
+	in           *installer
+	w            *wizard
+	hwnd         windows.HWND
+	dpi          int32
+	font         uintptr
+	title        uintptr
+	brush        uintptr
+	pages        map[wizardPage][]windows.HWND
+	ctl          map[string]windows.HWND
+	mu           sync.Mutex
+	pct          int
+	status       string
+	done         bool
 	// keys are the controls whose text is a message, to write it again in
 	// another language.
 	keys map[windows.HWND]string
@@ -311,6 +316,8 @@ func (g *gui) build() {
 	g.control("BUTTON", shortcutLabel, wsTabStop|bsAutoCheckBox, 0, left, 210, width, 24, idShortcut, pageOptions, "shortcut", g.font)
 	g.control("BUTTON", desktopLabel, wsTabStop|bsAutoCheckBox, 0, left, 240, width, 24, idDesktop, pageOptions, "desktop", g.font)
 
+	g.control("STATIC", "Whisper voice model (optional)", 0, 0, left, 272, width, 20, 0, pageOptions, "modelLabel", g.font)
+	g.control("COMBOBOX", "", wsTabStop|wsVScroll|cbsDropDownList, 0, left, 296, width, 230, 0, pageOptions, "model", g.font)
 	g.control("STATIC", "", 0, 0, left, 80, width, 22, 0, pageProgress, "status", g.font)
 	g.control("msctls_progress32", "", 0, 0, left, 110, width, 22, 0, pageProgress, "bar", g.font)
 
@@ -425,6 +432,13 @@ func (g *gui) showPage(page wizardPage) {
 		enable(next, true)
 		enable(cancel, true)
 	case pageOptions:
+		g.models = modelOptions(g.w, g.store.List())
+		box := uintptr(g.ctl["model"])
+		procSendMessageW.Call(box, cbResetContent, 0, 0)
+		for _, m := range g.models {
+			procSendMessageW.Call(box, cbAddString, 0, uintptr(unsafe.Pointer(wide(m.Text))))
+		}
+		procSendMessageW.Call(box, cbSetCurSel, 0, 0)
 		enable(back, true)
 		setText(next, g.w.tr(installLabel))
 		enable(next, true)
@@ -486,10 +500,25 @@ func (g *gui) start() {
 		g.mu.Unlock()
 		_, _, _ = procPostMessageW.Call(uintptr(g.hwnd), wmProgress, 0, 0)
 	}
+	index, _, _ := procSendMessageW.Call(uintptr(g.ctl["model"]), cbGetCurSel, 0, 0)
+	id := ""
+	if index < uintptr(len(g.models)) {
+		id = g.models[index].ID
+	}
 	opts := g.w.installOptions()
 	go func() {
 		err := g.in.install(opts, []string{"--gui"})
+		warning := ""
+		if err == nil && id != "" {
+			ctx, cancel := context.WithCancel(context.Background())
+			g.mu.Lock()
+			g.stopModel = cancel
+			g.mu.Unlock()
+			warning = downloadModel(ctx, g.store, id, g.in.step)
+			cancel()
+		}
 		g.mu.Lock()
+		g.stopModel, g.modelWarning = nil, warning
 		g.w.err, g.w.result, g.done = err, g.in.result, true
 		g.mu.Unlock()
 		_, _, _ = procPostMessageW.Call(uintptr(g.hwnd), wmFinished, 0, 0)
@@ -518,6 +547,11 @@ func windowProc(hwnd, message, wParam, lParam uintptr) uintptr {
 				g.showPage(pageWelcome)
 			}
 		case 2, idCancel: // 2 is IDCANCEL: Esc
+			g.mu.Lock()
+			if g.stopModel != nil {
+				g.stopModel()
+			}
+			g.mu.Unlock()
 			if g.w.page != pageProgress {
 				_, _, _ = procDestroyWindow.Call(hwnd)
 			}
@@ -526,11 +560,22 @@ func windowProc(hwnd, message, wParam, lParam uintptr) uintptr {
 	case wmProgress:
 		g.mu.Lock()
 		pct, status := g.pct, g.status
+		active := g.stopModel != nil
 		g.mu.Unlock()
+		if active {
+			enable(g.ctl["cancel"], true)
+			setText(g.ctl["cancel"], g.w.tr("Skip download"))
+		}
 		setText(g.ctl["status"], g.w.text(status))
 		_, _, _ = procSendMessageW.Call(uintptr(g.ctl["bar"]), pbmSetPos, uintptr(pct), 0)
 		return 0
 	case wmFinished:
+		g.mu.Lock()
+		warning := g.modelWarning
+		g.mu.Unlock()
+		if warning != "" {
+			messageBox(g.hwnd, g.w.text(warning), mbOK|mbIconInfo)
+		}
 		if g.w.err == nil {
 			g.showPage(pageFirewall)
 			return 0
@@ -602,7 +647,7 @@ func systemDPI() int32 {
 }
 
 func runPlainWizard(in *installer, opts options) int {
-	g := &gui{in: in, w: newWizard(in, opts), dpi: systemDPI(), pages: map[wizardPage][]windows.HWND{}, ctl: map[string]windows.HWND{}, keys: map[windows.HWND]string{}}
+	g := &gui{store: voiceStore(in), in: in, w: newWizard(in, opts), dpi: systemDPI(), pages: map[wizardPage][]windows.HWND{}, ctl: map[string]windows.HWND{}, keys: map[windows.HWND]string{}}
 	g.font, g.title = messageFont()
 	g.brush, _, _ = procGetStockObject.Call(whiteBrush)
 	current = g

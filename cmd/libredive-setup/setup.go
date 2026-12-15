@@ -7,6 +7,7 @@ package main
 // while the window is being dragged.
 
 import (
+	"context"
 	_ "embed"
 	"encoding/base64"
 	"encoding/json"
@@ -49,33 +50,38 @@ var pageNames = map[wizardPage]string{pageWelcome: "welcome", pageOptions: "opti
 
 // setupView is what the page draws.
 type setupView struct {
-	Page             string     `json:"page"`
-	Lang             string     `json:"lang"`
-	LangChoice       string     `json:"langChoice"`
-	Version          string     `json:"version"`
-	InstalledVersion string     `json:"installedVersion"`
-	Dir              string     `json:"dir"`
-	DirPicks         int        `json:"dirPicks"`
-	Shortcut         bool       `json:"shortcut"`
-	Desktop          bool       `json:"desktop"`
-	Open             bool       `json:"open"`
-	Percent          int        `json:"percent"`
-	Status           string     `json:"status"`
-	Notice           string     `json:"notice"`
-	Failed           bool       `json:"failed"`
-	DoneTitle        string     `json:"doneTitle"`
-	DoneSteps        []doneStep `json:"doneSteps"`
+	Models           []modelChoice `json:"models"`
+	Downloading      bool          `json:"downloading"`
+	Page             string        `json:"page"`
+	Lang             string        `json:"lang"`
+	LangChoice       string        `json:"langChoice"`
+	Version          string        `json:"version"`
+	InstalledVersion string        `json:"installedVersion"`
+	Dir              string        `json:"dir"`
+	DirPicks         int           `json:"dirPicks"`
+	Shortcut         bool          `json:"shortcut"`
+	Desktop          bool          `json:"desktop"`
+	Open             bool          `json:"open"`
+	Percent          int           `json:"percent"`
+	Status           string        `json:"status"`
+	Notice           string        `json:"notice"`
+	Failed           bool          `json:"failed"`
+	DoneTitle        string        `json:"doneTitle"`
+	DoneSteps        []doneStep    `json:"doneSteps"`
 }
 
 // setupChoices is what the options page sends.
 type setupChoices struct {
+	Model    string `json:"model"`
 	Dir      string `json:"dir"`
 	Shortcut bool   `json:"shortcut"`
 	Desktop  bool   `json:"desktop"`
 }
 
 type setup struct {
-	in *installer
+	store     modelStore
+	stopModel context.CancelFunc
+	in        *installer
 	// closeWindow may be called on any goroutine; setBusy says when the
 	// window must not be closed.
 	closeWindow func()
@@ -91,7 +97,7 @@ type setup struct {
 }
 
 func newSetup(in *installer, w *wizard, closeWindow func(), setBusy func(bool)) *setup {
-	s := &setup{in: in, w: w, closeWindow: closeWindow, setBusy: setBusy}
+	s := &setup{store: voiceStore(in), in: in, w: w, closeWindow: closeWindow, setBusy: setBusy}
 	in.step = func(percent int, text string) {
 		s.mu.Lock()
 		s.percent, s.status = percent, text
@@ -110,6 +116,10 @@ func (s *setup) view() setupView {
 		Percent: s.percent, Status: w.text(s.status), Notice: w.text(s.notice),
 		Lang: w.tag(), LangChoice: w.chosen,
 	}
+	if w.page == pageOptions {
+		v.Models = modelOptions(w, s.store.List())
+	}
+	v.Downloading = s.stopModel != nil
 	if w.page == pageDone {
 		v.Failed, v.DoneTitle, v.DoneSteps = w.err != nil, w.doneTitle(), w.doneSteps(s.in.logDir())
 	}
@@ -149,7 +159,7 @@ func (s *setup) begin(choices setupChoices) {
 		return
 	}
 	s.w.shortcut, s.w.desktop = choices.Shortcut, choices.Desktop
-	s.run()
+	s.run(choices.Model)
 }
 
 // Only the Next button on the firewall page may start the temporary server.
@@ -164,7 +174,7 @@ func (s *setup) nextFirewall() {
 }
 
 // run starts the work; s.mu is held.
-func (s *setup) run() {
+func (s *setup) run(model string) {
 	s.w.page, s.w.err, s.notice = pageProgress, nil, ""
 	s.percent, s.status = 0, "Getting ready"
 	opts := s.w.installOptions()
@@ -174,7 +184,17 @@ func (s *setup) run() {
 		defer s.work.Done()
 		defer s.setBusy(false)
 		err := s.in.install(opts, nil)
+		warning := ""
+		if err == nil && model != "" {
+			ctx, cancel := context.WithCancel(context.Background())
+			s.mu.Lock()
+			s.stopModel = cancel
+			s.mu.Unlock()
+			warning = downloadModel(ctx, s.store, model, s.in.step)
+			cancel()
+		}
 		s.mu.Lock()
+		s.stopModel, s.notice = nil, warning
 		s.w.page, s.w.err, s.w.result = pageDone, err, s.in.result
 		if err == nil {
 			s.w.page = pageFirewall
@@ -200,6 +220,9 @@ func (s *setup) finish(open bool) {
 
 func (s *setup) cancel() {
 	s.mu.Lock()
+	if s.stopModel != nil {
+		s.stopModel()
+	}
 	busy := s.w.page == pageProgress
 	s.mu.Unlock()
 	if !busy {

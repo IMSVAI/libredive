@@ -66,6 +66,9 @@ type usageCache struct {
 }
 
 func (s *Backend) readUsage(ctx context.Context, refresh bool) map[string]AgentUsage {
+	if s.Agents == nil {
+		return map[string]AgentUsage{}
+	}
 	state := &s.usage
 	state.mu.Lock()
 	defer state.mu.Unlock()
@@ -80,12 +83,12 @@ func (s *Backend) readUsage(ctx context.Context, refresh bool) map[string]AgentU
 	defer cancel()
 
 	if refresh || state.claudeAt.IsZero() || now.Sub(state.claudeAt) > usageClaudeTTL {
-		state.claude = claudeUsage(ctx)
+		state.claude = s.claudeUsage(ctx)
 		state.claudeAt = now
 	}
-	codex := codexRolloutUsage(codexHome())
+	codex := codexRolloutUsage(filepath.Join(s.StateDir(), "agents", "codex-config"))
 	if refresh {
-		if fresh := codexAppServerUsage(ctx); fresh.Available {
+		if fresh := s.codexAppServerUsage(ctx); fresh.Available {
 			state.codexFresh, state.codexAt = fresh, now
 		} else if !codex.Available {
 			codex = fresh
@@ -102,13 +105,6 @@ func antigravityUsage() AgentUsage {
 	return AgentUsage{Note: "See the agy CLI interactive /usage panel for limits."}
 }
 func grokUsage() AgentUsage { return AgentUsage{Note: "Grok Build does not report plan limits."} }
-func codexHome() string {
-	if home := os.Getenv("CODEX_HOME"); home != "" {
-		return home
-	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".codex")
-}
 
 // rolloutLimits is the rate_limits object Codex writes with each token count.
 type rolloutLimits struct {
@@ -227,8 +223,8 @@ func windowName(minutes int64) string {
 }
 
 // codexAppServerUsage asks `codex app-server` for the account's limits now.
-func codexAppServerUsage(ctx context.Context) AgentUsage {
-	binary, err := exec.LookPath("codex")
+func (s *Backend) codexAppServerUsage(ctx context.Context) AgentUsage {
+	binary, err := s.Agents.Installer().CLI("codex")
 	if err != nil {
 		return AgentUsage{Note: "Codex is not installed on this computer."}
 	}
@@ -333,8 +329,8 @@ func codexAppServerUsage(ctx context.Context) AgentUsage {
 var claudeLine = regexp.MustCompile(`^\s*(Current [^:]{1,60}):\s*(\d{1,3})% used(?:\s*·\s*resets\s+(.{1,60}))?\s*$`)
 
 // claudeUsage has Claude Code print the plan's limits.
-func claudeUsage(ctx context.Context) AgentUsage {
-	binary, err := exec.LookPath("claude")
+func (s *Backend) claudeUsage(ctx context.Context) AgentUsage {
+	binary, err := s.Agents.Installer().CLI("claude")
 	if err != nil {
 		return AgentUsage{Note: "Claude Code is not installed on this computer."}
 	}

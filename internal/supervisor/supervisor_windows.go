@@ -94,7 +94,7 @@ func Start(ctx context.Context, bin, state string) (*Supervisor, error) {
 	}
 	pipe := "libredive-" + rand.Text()
 	s.Endpoint = "npipe:////./pipe/" + pipe
-	daemon, err := s.launch(filepath.Join(bin, "paddock.exe"), "daemon", "--host", s.Endpoint, "--state", filepath.Join(state, "paddock.json"))
+	daemon, err := s.launch(filepath.Join(bin, "paddock.exe"), "daemon", "--host", s.Endpoint, "--state", filepath.Join(state, "paddock-managed.json"))
 	if err != nil {
 		return nil, err
 	}

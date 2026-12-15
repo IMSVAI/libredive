@@ -11,6 +11,7 @@ import (
 )
 
 type mock struct {
+	readyAgents func() []string
 	sync.Mutex
 	rooms []*room
 	cwd   string
@@ -128,6 +129,9 @@ func (m *mock) Do(_ context.Context, name, a string, q Request) (Instance, error
 		title := strings.TrimSpace(q.Name)
 		if !q.Channel {
 			title = "New chat"
+		}
+		if !q.Channel && q.CWD == "" {
+			q.CWD = "~/.libredive/chats"
 		}
 		if q.Channel && q.CWD == "" {
 			q.CWD = fmt.Sprintf("~/.libredive/channels/room-%d", len(m.rooms)+1)

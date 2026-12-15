@@ -41,6 +41,7 @@ small { display:block; color:var(--muted); font-size:12.5px; line-height:1.55; }
 
 .label { display:block; margin-bottom:6px; font-weight:700; }
 .folder { display:flex; gap:8px; margin-bottom:16px; }
+#model { width:100%; height:36px; font:inherit; border:1px solid var(--line); border-radius:7px; }
 .folder input { flex:1; min-width:0; height:36px; padding:0 10px; border:1px solid var(--line); border-radius:7px; user-select:text; cursor:text; }
 .choice { display:flex; gap:11px; margin-bottom:8px; padding:10px 13px; border:1px solid var(--line); border-radius:9px; cursor:pointer; }
 .choice:has(:checked) { border-color:#9dbcf0; background:#f5f8fe; }
@@ -105,12 +106,14 @@ html:lang(ko) body { font-family:"Malgun Gothic","Segoe UI",sans-serif; word-bre
   <form class="page" id="options" hidden>
     <div class="body">
       <h1 data-t>Options</h1>
-      <p class="lead" data-t>The defaults work for most PCs.</p>
+
       <p class="notice" id="notice" role="alert" hidden></p>
       <label class="label" for="dir" data-t>Install location</label>
       <div class="folder"><input id="dir" readonly></div>
       <label class="choice"><input type="checkbox" id="shortcut"><span><b data-t>Add libredive to the Start menu</b></span></label>
       <label class="choice"><input type="checkbox" id="desktop"><span><b data-t>Add a desktop shortcut</b></span></label>
+      <label class="label" for="model" data-t>Whisper voice model (optional)</label>
+      <select id="model"></select>
     </div>
     <footer><button type="button" id="back" data-t>Back</button><button type="button" data-cancel data-t>Cancel</button><button class="primary" id="install" data-t>Install</button></footer>
   </form>
@@ -118,7 +121,8 @@ html:lang(ko) body { font-family:"Malgun Gothic","Segoe UI",sans-serif; word-bre
   <section class="page" id="progress" hidden>
     <div class="body working">
       <h1 data-t>Installing</h1>
-      <p class="lead" data-t>This takes about a minute. Keep this window open.</p>
+      <p class="lead" data-t>Keep this window open.</p>
+      <button type="button" id="skipModel" data-cancel hidden data-t>Skip download</button>
       <div class="percent" id="percent">0%</div>
       <div class="track" id="track" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div class="fill" id="fill"></div></div>
       <div class="status" id="status" aria-live="polite"></div>
@@ -128,6 +132,7 @@ html:lang(ko) body { font-family:"Malgun Gothic","Segoe UI",sans-serif; word-bre
   <section class="page" id="firewall" hidden>
     <div class="body">
       <h1 data-t>Windows Firewall</h1>
+      <p class="notice" id="modelWarning" role="alert" hidden></p>
       <p class="lead" data-t>Next briefly starts UltraVNC Server.</p>
       <ul class="facts">
         <li><span class="mark"></span><div><b data-t>If Windows Firewall asks for network access, choose Cancel.</b>
@@ -189,6 +194,11 @@ html:lang(ko) body { font-family:"Malgun Gothic","Segoe UI",sans-serif; word-bre
     const at = pages.indexOf(page);
     pages.forEach((name) => { $(name).hidden = name !== page; });
     Array.from($("rail").children).forEach((item, i) => { item.className = i === at ? "now" : i < at ? "past" : ""; });
+    if (page === "options") {
+      const previous = $("model").value;
+      $("model").replaceChildren(...view.models.map(m => new Option(m.text, m.id)));
+      $("model").value = previous;
+    }
     if (page === "done") {
       $("doneTitle").textContent = view.doneTitle;
       $("badge").textContent = view.failed ? "!" : "✓";
@@ -223,6 +233,9 @@ html:lang(ko) body { font-family:"Malgun Gothic","Segoe UI",sans-serif; word-bre
     if (spoken) translate(view);
     if (moved || spoken) showPage(view);
     if (moved) focusPage();
+    $("skipModel").hidden = !view.downloading;
+    $("modelWarning").textContent = view.notice;
+    $("modelWarning").hidden = !view.notice;
     $("notice").textContent = view.notice;
     $("notice").hidden = !view.notice;
     $("percent").textContent = view.percent + "%";
@@ -244,7 +257,7 @@ html:lang(ko) body { font-family:"Malgun Gothic","Segoe UI",sans-serif; word-bre
   document.querySelectorAll("[data-cancel]").forEach((button) => { button.onclick = () => window.setupCancel(); });
   $("options").onsubmit = (event) => {
     event.preventDefault();
-    window.setupInstall({ dir: $("dir").value, shortcut: $("shortcut").checked, desktop: $("desktop").checked });
+    window.setupInstall({ model: $("model").value, dir: $("dir").value, shortcut: $("shortcut").checked, desktop: $("desktop").checked });
   };
   // A file dropped on the window would replace this page.
   for (const kind of ["dragover", "drop"]) document.addEventListener(kind, (event) => event.preventDefault());

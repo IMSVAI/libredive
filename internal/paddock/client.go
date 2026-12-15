@@ -11,16 +11,19 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/IMSVAI/libredive/internal/agentinstall"
 	"github.com/Microsoft/go-winio"
 )
 
 type Client struct {
 	http               *http.Client
 	cwd, exe, stateDir string
+	managed            *agentinstall.Installer
 }
 type Instance struct {
 	Name          string          `json:"name"`
@@ -76,9 +79,10 @@ func New(endpoint, cwd, exe, stateDir string) (*Client, error) {
 	t := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return winio.DialPipeContext(ctx, "\\\\.\\pipe\\"+name)
 	}, IdleConnTimeout: 30 * time.Second, ResponseHeaderTimeout: 2 * time.Minute}
-	return &Client{http: &http.Client{Transport: t, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, cwd: cwd, exe: exe, stateDir: stateDir}, nil
+	return &Client{http: &http.Client{Transport: t, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, cwd: cwd, exe: exe, stateDir: stateDir, managed: agentinstall.New(filepath.Join(stateDir, "agents"), nil)}, nil
 }
-func (c *Client) Close() { c.http.CloseIdleConnections() }
+func (c *Client) UseInstaller(in *agentinstall.Installer) { c.managed = in }
+func (c *Client) Close()                                  { c.http.CloseIdleConnections() }
 
 func (c *Client) request(ctx context.Context, path string, body any, read func(*json.Decoder) error) error {
 	var buf bytes.Buffer
@@ -140,13 +144,25 @@ func (c *Client) Open(ctx context.Context, name, image, cwd, session string) (in
 	}
 	server := object{"name": "libredive", "command": c.exe, "args": []string{"mcp"}, "env": []object{{"name": "LIBREDIVE_STATE", "value": c.stateDir}}}
 	body := object{"name": name, "image": image, "cwd": cwd, "mcpServers": []object{server}}
+	env := map[string]string{}
+	argv, err := c.managed.ManagedCommand(image, env)
+	if err != nil {
+		return inst, err
+	}
+	if session != "" {
+		if err = c.managed.CarrySession(image, session); err != nil {
+			return inst, err
+		}
+	}
+	body["managedCommand"] = argv
+	body["environment"] = env
 	if session == "" {
-		err = c.request(ctx, "/instances", body, decode(&inst))
+		err = c.request(ctx, "/managed-instances", body, decode(&inst))
 		return
 	}
 	body["sessionId"] = session
 	// History is already in /events. Only the last load frame identifies the instance.
-	err = c.request(ctx, "/instances/load", body, func(d *json.Decoder) error {
+	err = c.request(ctx, "/managed-instances/load", body, func(d *json.Decoder) error {
 		for {
 			var ev Event
 			if e := d.Decode(&ev); e != nil {

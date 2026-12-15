@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/IMSVAI/libredive/internal/agents"
 	"github.com/IMSVAI/libredive/internal/app"
 	"github.com/IMSVAI/libredive/internal/desktop"
 	"github.com/IMSVAI/libredive/internal/paddock"
@@ -45,6 +46,14 @@ func runGUI(args []string) error {
 			return err
 		}
 	}
+	settings := agents.New(*state)
+	defer settings.Close()
+	if err := os.Setenv("PADDOCK_MANAGED_AGENTS_DIR", filepath.Join(*state, "agents")); err != nil {
+		return err
+	}
+	if err := settings.Prepare(*work); err != nil {
+		return err
+	}
 	srv, err := supervisor.Start(context.Background(), *bin, *state)
 	if err != nil {
 		return err
@@ -55,9 +64,12 @@ func runGUI(args []string) error {
 		return err
 	}
 	defer c.Close()
+	c.UseInstaller(settings.Installer())
 	backend, err := desktop.New(c, *work, *state)
 	if err != nil {
 		return err
 	}
+	defer backend.Close()
+	backend.Agents = settings
 	return app.RunWithBackend(fs.Args(), backend)
 }

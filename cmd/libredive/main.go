@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/IMSVAI/libredive/internal/mcp"
+	"github.com/IMSVAI/libredive/internal/whisper"
 )
 
 func main() {
@@ -15,6 +16,13 @@ func main() {
 	}
 	var err error
 	switch command {
+	case "whisper-probe":
+		err = whisper.ProbeVulkan()
+	case "whisper-worker":
+		if len(args) != 1 {
+			os.Exit(2)
+		}
+		err = whisper.Worker(args[0], os.Stdin, os.Stdout)
 	case "mcp":
 		err = mcp.Serve(os.Stdin, os.Stdout)
 	case "gui":

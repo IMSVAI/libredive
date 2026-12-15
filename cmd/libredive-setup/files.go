@@ -31,10 +31,17 @@ func inspect(root *os.Root) (hashes, error) {
 	if err = json.Unmarshal(b, &h); err != nil {
 		return nil, err
 	}
-	if len(h) != len(ownedNames()) {
+	names := ownedNames()
+	if len(h) == len(bundle.LegacyNames)+1 {
+		names = append(append([]string{}, bundle.LegacyNames...), remover)
+	}
+	if len(h) == len(bundle.CPUNames)+1 {
+		names = append(append([]string{}, bundle.CPUNames...), remover)
+	}
+	if len(h) != len(names) {
 		return nil, errors.New("invalid install receipt")
 	}
-	for _, n := range ownedNames() {
+	for _, n := range names {
 		if _, ok := h[n]; !ok {
 			return nil, errors.New("incomplete install receipt")
 		}
@@ -84,6 +91,9 @@ func place(root *os.Root, files map[string][]byte, register func() error) (err e
 	if err = root.MkdirAll("ultravnc", 0755); err != nil {
 		return err
 	}
+	if err = root.MkdirAll("whisper/vulkan", 0755); err != nil {
+		return err
+	}
 	files[receipt], err = json.Marshal(next)
 	if err != nil {
 		return err
@@ -94,6 +104,13 @@ func place(root *os.Root, files map[string][]byte, register func() error) (err e
 		return err
 	}
 	defer os.Remove(backup)
+	for _, dir := range []string{"ultravnc", "whisper", "whisper/vulkan"} {
+		sub := filepath.Join(backup, dir)
+		if err = os.Mkdir(sub, 0700); err != nil {
+			return err
+		}
+		defer os.Remove(sub)
+	}
 	var saved, written []string
 	defer func() {
 		for _, n := range written {
@@ -102,7 +119,7 @@ func place(root *os.Root, files map[string][]byte, register func() error) (err e
 			}
 		}
 		for _, n := range saved {
-			tmp := filepath.Join(filepath.Base(backup), filepath.Base(n))
+			tmp := filepath.Join(filepath.Base(backup), n)
 			if err != nil {
 				err = errors.Join(err, root.Rename(tmp, n))
 			} else {
@@ -111,7 +128,7 @@ func place(root *os.Root, files map[string][]byte, register func() error) (err e
 		}
 	}()
 	for _, n := range append(names, receipt) {
-		tmp := filepath.Join(filepath.Base(backup), filepath.Base(n))
+		tmp := filepath.Join(filepath.Base(backup), n)
 		if e := root.Rename(n, tmp); e == nil {
 			saved = append(saved, n)
 		} else if !errors.Is(e, os.ErrNotExist) {
@@ -148,6 +165,12 @@ func removePayload(root *os.Root) error {
 				return e
 			}
 		}
+	}
+	if _, owned := h["whisper/vulkan/whisper.dll"]; owned {
+		_ = root.Remove("whisper/vulkan")
+	}
+	if _, owned := h["whisper/whisper.dll"]; owned {
+		_ = root.Remove("whisper")
 	}
 	_ = root.Remove("ultravnc") // only if empty
 	return nil
