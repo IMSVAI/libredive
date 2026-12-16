@@ -2,6 +2,7 @@ import {useWhisperModels} from "./useWhisperModels";
 import RolePanel from "./InterfaceSettings";
 import SpeechProvider from "./SpeechProvider";
 import UpdatePanel from "./UpdatePanel";
+import {MacPermissionsCard} from "./MacPermissions";
 import {useState,useRef,useCallback,useEffect} from "react";
 import {api,request,errorText,AGENT_LOGINS,agentLoginLabel,pasteText,type AgentAccount,type AgentLogin,type AgentLoginImage} from "./api";
 import AgentInstallButton from "./AgentInstall";
@@ -88,6 +89,7 @@ function GeneralPanel({live}:{live:boolean}){
           </strong>
         </div>
       </div>
+      <MacPermissionsCard />
     </>
   );
 }

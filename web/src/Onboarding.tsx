@@ -1,4 +1,5 @@
 import { channelsEnabled } from "./chat-order";
+import {MacPermissionsCard} from "./MacPermissions";
 import SpeechProvider from "./SpeechProvider";
 import { useEffect, useState, type ReactNode } from "react";
 import { api, errorText, type Instance } from "./api";
@@ -64,6 +65,7 @@ export default function Onboarding({ children }: { children: (ready: string[],ge
           <div className="settings-card">
             <AgentLoginPanel refresh={agentRefresh} onReady={setReady} />
           </div>
+          <MacPermissionsCard />
           <div className="onboarding-actions">
             <button className="primary" disabled={busy || !ready} onClick={()=>{setError("");setSpeech(true)}}>Next</button>
           </div>

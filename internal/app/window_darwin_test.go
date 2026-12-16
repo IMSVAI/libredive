@@ -1,0 +1,80 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"testing"
+	"time"
+)
+
+// TestMain runs the WKWebView self-test on the main thread (AppKit needs
+// it; test functions run elsewhere). It opens a real window, so it only
+// runs with LIBREDIVE_TEST_WEBVIEW=1.
+func TestMain(m *testing.M) {
+	if os.Getenv("LIBREDIVE_TEST_WEBVIEW") == "1" {
+		if err := webviewSelfTest(); err != nil {
+			fmt.Fprintln(os.Stderr, "webview self-test:", err)
+			os.Exit(1)
+		}
+		fmt.Fprintln(os.Stderr, "webview self-test: ok")
+	}
+	os.Exit(m.Run())
+}
+
+// webviewSelfTest loads the real UI (web/dist, demo backend) in the window
+// and waits for the page, once it shows the permission card or notice, to reach Go
+// through the WebView2 bridge and the shared shim (window.immerseOpenExternal).
+func webviewSelfTest() error {
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	defer l.Close()
+	host, token := l.Addr().String(), "selftest"
+	// The demo backend plus a Mac reporting every permission off, so the
+	// permission notice (MacPermissions.tsx) must show.
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/permissions", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"platform":"darwin","screenRecording":false,"accessibility":false,"inputMonitoring":false}`))
+	})
+	mux.Handle("/", handler(host, token, newMock()))
+	srv := http.Server{Handler: mux}
+	go srv.Serve(l)
+	defer srv.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	got := make(chan string, 1)
+	testHook = func(b map[string]func(string)) {
+		b["immerseOpenExternal"] = func(v string) {
+			select {
+			case got <- v:
+			default:
+			}
+			cancel()
+		}
+	}
+	testScripts = []string{`(() => {
+  // Onboarding (first run) shows the permission card, the workspace the notice.
+  const ready = () => document.body && /Open System Settings|macOS has not allowed Libredive/.test(document.body.innerText);
+  const t = setInterval(() => {
+    if (!ready()) return;
+    clearInterval(t);
+    window.immerseOpenExternal("https://example.com/notice?" + encodeURIComponent(document.body.innerText.match(/macOS permissions[^]*?Ask macOS|macOS has not allowed[^\n]*/)[0]));
+  }, 100);
+})();`}
+	defer func() { testHook, testScripts = nil, nil }()
+	if err := window(ctx, "http://"+host+"/#"+token, nil); err != nil {
+		return err
+	}
+	select {
+	case v := <-got:
+		fmt.Fprintln(os.Stderr, "webview self-test: page sent", v)
+		return nil
+	default:
+		return fmt.Errorf("no message from the page before %v", ctx.Err())
+	}
+}
