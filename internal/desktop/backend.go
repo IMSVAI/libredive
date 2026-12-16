@@ -33,6 +33,7 @@ func (b *Backend) RegisterAgentRoutes(m *http.ServeMux) {
 		b.Agents = agents.New(filepath.Dir(b.file))
 	}
 	b.Agents.Register(m)
+	registerPlatform(m)
 	if b.helpers != nil {
 		b.helpers.register(m)
 	}

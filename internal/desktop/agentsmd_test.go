@@ -10,6 +10,7 @@ import (
 func TestGuide(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("USERPROFILE", home)
+	t.Setenv("HOME", home) // os.UserHomeDir outside Windows
 	dir, err := ChatDir()
 	if err != nil {
 		t.Fatal(err)

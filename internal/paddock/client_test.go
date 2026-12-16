@@ -17,16 +17,16 @@ type route func(*http.Request) (*http.Response, error)
 func (r route) RoundTrip(req *http.Request) (*http.Response, error) { return r(req) }
 func TestProtocol(t *testing.T) {
 	dir := t.TempDir()
-	for rel, data := range map[string]string{"agents/opencode/current": "1.0.0-test", "agents/opencode/1.0.0-test/bin/opencode.exe": ""} {
+	for rel, data := range map[string]string{"agents/opencode/current": "1.0.0-test", "agents/opencode/1.0.0-test/bin/" + testProgram: ""} {
 		p := filepath.Join(dir, rel)
 		if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(p, []byte(data), 0600); err != nil {
+		if err := os.WriteFile(p, []byte(data), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
-	c, err := New("npipe:////./pipe/libredive-test", "C:/work", "C:/program/libredive.exe", dir)
+	c, err := New(testEndpoint, "C:/work", "C:/program/libredive.exe", dir)
 	if err != nil {
 		t.Fatal(err)
 	}

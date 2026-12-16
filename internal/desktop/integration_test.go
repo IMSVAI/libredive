@@ -124,6 +124,7 @@ func TestDesktopTurn(t *testing.T) {
 	}
 	t.Setenv("LIBREDIVE_FIXTURE", "1")
 	t.Setenv("USERPROFILE", dir)
+	t.Setenv("HOME", dir) // os.UserHomeDir outside Windows
 	chats, e := ChatDir()
 	if e != nil {
 		t.Fatal(e)

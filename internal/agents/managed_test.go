@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -35,12 +36,12 @@ func TestManagedGate(t *testing.T) {
 	if len(svc.ReadyAgents()) != 0 {
 		t.Fatal("PATH satisfied onboarding")
 	}
-	for rel, data := range map[string]string{"agents/opencode/current": "1.19.6-test", "agents/opencode/1.19.6-test/bin/opencode.exe": ""} {
+	for rel, data := range map[string]string{"agents/opencode/current": "1.19.6-test", "agents/opencode/1.19.6-test/bin/" + testProgram("opencode"): ""} {
 		path := filepath.Join(dir, rel)
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+		if err := os.WriteFile(path, []byte(data), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -126,4 +127,12 @@ func TestDevManagedInstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Log("private dev Paddock accepted managed OpenCode and stopped it")
+}
+
+// testProgram is name as the managed installer looks for it on this system.
+func testProgram(name string) string {
+	if runtime.GOOS == "windows" {
+		return name + ".exe"
+	}
+	return name
 }

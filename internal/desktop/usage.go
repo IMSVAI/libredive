@@ -15,7 +15,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -229,7 +228,7 @@ func (s *Backend) codexAppServerUsage(ctx context.Context) AgentUsage {
 		return AgentUsage{Note: "Codex is not installed on this computer."}
 	}
 	cmd := exec.CommandContext(ctx, binary, "app-server")
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	hideWindow(cmd)
 	cmd.Dir = os.TempDir()
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -340,7 +339,7 @@ func (s *Backend) claudeUsage(ctx context.Context) AgentUsage {
 	}
 	defer os.RemoveAll(directory)
 	cmd := exec.CommandContext(ctx, binary, "-p", "/usage")
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	hideWindow(cmd)
 	cmd.Dir = directory
 	out, err := cmd.Output()
 	if err != nil && len(out) == 0 {

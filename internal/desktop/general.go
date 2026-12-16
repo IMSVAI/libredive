@@ -9,7 +9,6 @@ import (
 	"slices"
 
 	"github.com/IMSVAI/libredive/internal/app"
-	"golang.org/x/sys/windows"
 )
 
 var generalName = "channel-" + base64.RawURLEncoding.EncodeToString([]byte("general"))
@@ -63,7 +62,7 @@ func (b *Backend) EnsureGeneral(ctx context.Context, preferred string) (app.Inst
 }
 
 func (b *Backend) greet(ctx context.Context, r app.Instance, prompt func(uintptr) string) (app.Instance, error) {
-	lang, _, _ := windows.NewLazySystemDLL("kernel32.dll").NewProc("GetUserDefaultUILanguage").Call()
+	lang := uiLanguage()
 	s, err := b.client.Turn(ctx, r.Name, []object{{"type": "text", "text": prompt(lang)}}, false)
 	if err != nil {
 		return r, err

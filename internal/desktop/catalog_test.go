@@ -2,19 +2,16 @@ package desktop
 
 import (
 	"context"
-	"crypto/rand"
 	"fmt"
 	"github.com/IMSVAI/libredive/internal/app"
 	"github.com/IMSVAI/libredive/internal/paddock"
-	"github.com/Microsoft/go-winio"
 	"net/http"
 	"testing"
 )
 
 func TestCatalogLiveAndPaged(t *testing.T) {
 	dir := t.TempDir()
-	pipe := "libredive-test-" + rand.Text()
-	ln, err := winio.ListenPipe(`\\.\pipe\`+pipe, nil)
+	ln, endpoint, err := listenPaddock(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +39,7 @@ func TestCatalogLiveAndPaged(t *testing.T) {
 	})}
 	go server.Serve(ln)
 	defer server.Close()
-	c, err := paddock.New("npipe:////./pipe/"+pipe, dir, "test.exe", dir)
+	c, err := paddock.New(endpoint, dir, "test.exe", dir)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,7 +1,6 @@
 package desktop
 
 import (
-	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -9,12 +8,10 @@ import (
 
 	"github.com/IMSVAI/libredive/internal/app"
 	"github.com/IMSVAI/libredive/internal/paddock"
-	"github.com/Microsoft/go-winio"
 )
 
 func TestVoicePermission(t *testing.T) {
-	pipe := "libredive-" + rand.Text()
-	ln, err := winio.ListenPipe(`\\.\pipe\`+pipe, nil)
+	ln, endpoint, err := listenPaddock(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +38,7 @@ func TestVoicePermission(t *testing.T) {
 	go srv.Serve(ln)
 	defer srv.Close()
 	dir := t.TempDir()
-	c, err := paddock.New("npipe:////./pipe/"+pipe, dir, "test.exe", dir)
+	c, err := paddock.New(endpoint, dir, "test.exe", dir)
 	if err != nil {
 		t.Fatal(err)
 	}

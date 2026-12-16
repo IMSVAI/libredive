@@ -83,6 +83,7 @@ func TestManagedClaudeAndCodexUseTheirOwnFolders(t *testing.T) {
 func TestIsolateSetsTheProcessAndRemembersTheAccountsFolders(t *testing.T) {
 	user := t.TempDir()
 	t.Setenv("USERPROFILE", user)
+	t.Setenv("HOME", user) // os.UserHomeDir outside Windows
 	ownClaude := filepath.Join(t.TempDir(), "claude-elsewhere")
 	t.Setenv("CLAUDE_CONFIG_DIR", ownClaude)
 	t.Setenv("CODEX_HOME", "")

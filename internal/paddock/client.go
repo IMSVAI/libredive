@@ -1,11 +1,11 @@
-// Package paddock speaks the daemon's v1 HTTP API over a local Windows pipe.
+// Package paddock speaks the daemon's v1 HTTP API over a local Windows pipe
+// or, elsewhere, a unix socket (see dial_*.go).
 package paddock
 
 import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -13,11 +13,9 @@ import (
 	"net/url"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/IMSVAI/libredive/internal/agentinstall"
-	"github.com/Microsoft/go-winio"
 )
 
 type Client struct {
@@ -73,12 +71,12 @@ func (e *Error) Error() string { return fmt.Sprintf("paddock (%d): %s", e.Status
 type object = map[string]any
 
 func New(endpoint, cwd, exe, stateDir string) (*Client, error) {
-	name, ok := strings.CutPrefix(endpoint, "npipe:////./pipe/")
-	if !ok || name == "" || strings.ContainsAny(name, "/\\") {
-		return nil, errors.New("expected a local named pipe endpoint")
+	dial, err := dialer(endpoint)
+	if err != nil {
+		return nil, err
 	}
 	t := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return winio.DialPipeContext(ctx, "\\\\.\\pipe\\"+name)
+		return dial(ctx)
 	}, IdleConnTimeout: 30 * time.Second, ResponseHeaderTimeout: 2 * time.Minute}
 	return &Client{http: &http.Client{Transport: t, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, cwd: cwd, exe: exe, stateDir: stateDir, managed: agentinstall.New(filepath.Join(stateDir, "agents"), nil)}, nil
 }

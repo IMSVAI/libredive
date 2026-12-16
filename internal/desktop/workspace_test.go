@@ -3,12 +3,14 @@ package desktop
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
 func TestWorkingDirs(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("USERPROFILE", home)
+	t.Setenv("HOME", home) // os.UserHomeDir outside Windows
 	chats, err := ChatDir()
 	if err != nil || chats != filepath.Join(home, ".libredive", "chats") {
 		t.Fatal(chats, err)
@@ -26,7 +28,11 @@ func TestWorkingDirs(t *testing.T) {
 			t.Fatal(got, e)
 		}
 	}
-	for _, id := range []string{".", "..", "../bad", "x\\y", "CON", "x.", "x:y"} {
+	invalid := []string{".", "..", "../bad", "x\\y", "x.", "x:y"}
+	if runtime.GOOS == "windows" {
+		invalid = append(invalid, "CON") // a reserved device name only there
+	}
+	for _, id := range invalid {
 		if _, err := workingDir(chats, id, ""); err == nil {
 			t.Fatal(id)
 		}

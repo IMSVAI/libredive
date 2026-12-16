@@ -2,7 +2,6 @@ package desktop
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -15,23 +14,22 @@ import (
 	"github.com/IMSVAI/libredive/internal/agents"
 	"github.com/IMSVAI/libredive/internal/app"
 	"github.com/IMSVAI/libredive/internal/paddock"
-	"github.com/Microsoft/go-winio"
 )
 
 func TestGeneral(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("USERPROFILE", dir)
-	for rel, data := range map[string]string{"agents/opencode/current": "1.19.6-test", "agents/opencode/1.19.6-test/bin/opencode.exe": ""} {
+	t.Setenv("HOME", dir) // os.UserHomeDir outside Windows
+	for rel, data := range map[string]string{"agents/opencode/current": "1.19.6-test", "agents/opencode/1.19.6-test/bin/" + testProgram: ""} {
 		path := filepath.Join(dir, rel)
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+		if err := os.WriteFile(path, []byte(data), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
-	pipe := "libredive-test-" + rand.Text()
-	ln, err := winio.ListenPipe(`\\.\pipe\`+pipe, nil)
+	ln, endpoint, err := listenPaddock(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +77,7 @@ func TestGeneral(t *testing.T) {
 	})}
 	go server.Serve(ln)
 	defer server.Close()
-	c, err := paddock.New("npipe:////./pipe/"+pipe, dir, "test.exe", dir)
+	c, err := paddock.New(endpoint, dir, "test.exe", dir)
 	if err != nil {
 		t.Fatal(err)
 	}
