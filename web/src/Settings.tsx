@@ -9,10 +9,11 @@ import type {Appearance} from "./appearance";
 export const SETTINGS_TABS = [
   ["general", "General", "fa-cog"],
   ["preferences", "Preferences", "fa-paint-brush"],
-  ["opencode", "Agents", "fa-cubes"],
+  ["harness", "AI Harness", "fa-cubes"],
+  ["speech", "Speech", "fa-microphone"],
   ["usage", "Usage", "fa-tachometer"],
 ] as const;
-export default function Settings({onClose,live,appearance,initialTab}:{initialTab:"general"|"opencode";appearance:Appearance;onClose:()=>void;live:boolean}) {
+export default function Settings({onClose,live,appearance,initialTab}:{initialTab:"general"|"harness";appearance:Appearance;onClose:()=>void;live:boolean}) {
   const [topTab,setTab]=useState<string>(initialTab);
   const openTab=useRef<HTMLButtonElement>(null);
   useEffect(()=>{
@@ -44,6 +45,7 @@ export default function Settings({onClose,live,appearance,initialTab}:{initialTa
       </nav>
       <div className="settings-content">
         {topTab==="general" ? <GeneralPanel live={live}/> : topTab==="preferences" ? <PreferencesPanel appearance={appearance}/> :
+          topTab==="speech" ? <SpeechProvider><WhisperModels /></SpeechProvider> :
           topTab==="usage" ? <UsagePanel/> : <AgentSettingsPanel/>}
       </div>
     </section>
@@ -167,7 +169,7 @@ function WhisperModels() {
         const percent = Math.min(100,Math.floor((m.downloadedBytes||0)*100/Math.max(1,m.sizeBytes)));
         return <div className="setting-row whisper-model" key={m.id}>
           <div><strong>{m.label}{list.recommended===m.id && " (추천)"}</strong>
-            <div className="setting-copy">{Math.round(m.sizeBytes/1e6)} MB · {+(m.ramBytes/2**30).toFixed(1)} GB RAM</div>
+            <small>{Math.round(m.sizeBytes/1e6)} MB · {+(m.ramBytes/2**30).toFixed(1)} GB RAM</small>
             {m.error && <div className="error">{m.error}</div>}
           </div>
           {m.downloading ? <span><progress aria-label={m.label} max={100} value={percent}/> {percent}%</span> :
@@ -184,8 +186,7 @@ function WhisperModels() {
 function AgentSettingsPanel() {
   return (
     <>
-      <SpeechProvider><WhisperModels /></SpeechProvider>
-      <h2>Harnesses</h2>
+      <h2>AI Harness</h2>
       <div className="settings-card">
         <AgentLoginPanel showUpdates />
       </div>

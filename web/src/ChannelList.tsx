@@ -119,11 +119,11 @@ export function ChannelDialog({chat,onCancel,onDone,onAgents}:{onAgents:()=>void
           <ConfigChoices current={image} onChange={setImage} disabled={saving}
             choices={AGENT_LOGINS.map(value=>({value,name:agentLoginLabel[value],
               disabled:!ready?.includes(value),
-              description:ready?.includes(value)?undefined:"Set up this agent in Settings → Agents"}))} />
+              description:ready?.includes(value)?undefined:"Set up this agent in Settings → AI Harness"}))} />
           {!ready && !error && <Spinner compact label="Checking agents…" />}
           {ready && AGENT_LOGINS.some(id=>!ready.includes(id)) &&
             <div className="setting-copy"><button type="button" disabled={saving} onClick={onAgents}
-              style={{borderRadius:6,fontSize:11,minHeight:26,padding:"2px 6px"}}>Go to Agent Settings</button></div>}
+              style={{borderRadius:6,fontSize:11,minHeight:26,padding:"2px 6px"}}>Go to AI Harness Settings</button></div>}
         </section>
         {error && <div className="error">{error}</div>}
         <footer>

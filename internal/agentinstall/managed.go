@@ -13,7 +13,7 @@ import (
 // A nil env checks files without preparing configuration or creating homes.
 func (in *Installer) ManagedCommand(agent string, env map[string]string) ([]string, error) {
 	fail := func(part string) ([]string, error) {
-		return nil, fmt.Errorf("managed %s %s is missing or cannot run; install or repair it in Settings > Agents > Harnesses", agent, part)
+		return nil, fmt.Errorf("managed %s %s is missing or cannot run; install or repair it in Settings > AI Harness", agent, part)
 	}
 	r, known := recipes[agent]
 	if !known || !in.Offers(agent) {

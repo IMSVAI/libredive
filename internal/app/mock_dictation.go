@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
@@ -30,11 +31,41 @@ func (m *mock) registerMockDictation(mux *http.ServeMux, now func() time.Time) {
 		{ID: "large", Label: "Large", Size: 2900000000, RAM: 10 << 30},
 	}
 	active := ""
+	provider, configured := "local", false
+	providerSettings := func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if r.Method == http.MethodPost {
+			var in struct {
+				Provider, APIKey string
+				ClearKey         bool
+			}
+			if json.NewDecoder(r.Body).Decode(&in) != nil || (in.Provider != "local" && in.Provider != "openai-realtime") {
+				http.Error(w, "Invalid provider", 400)
+				return
+			}
+			switch {
+			case in.ClearKey:
+				provider, configured = "local", false
+			case in.Provider == "local":
+				provider = "local"
+			case strings.TrimSpace(in.APIKey) != "" || configured:
+				provider, configured = in.Provider, true
+			default:
+				http.Error(w, "API key required", 400)
+				return
+			}
+		}
+		json.NewEncoder(w).Encode(map[string]any{"provider": provider, "configured": configured})
+	}
+	mux.HandleFunc("GET /api/settings/whisper/provider", providerSettings)
+	mux.HandleFunc("POST /api/settings/whisper/provider", providerSettings)
+
 	const path = "/api/settings/whisper/models"
 	mux.HandleFunc("GET /api/dictation", func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
-		json.NewEncoder(w).Encode(map[string]bool{"available": active != "", "mock": true})
+		json.NewEncoder(w).Encode(map[string]bool{"available": active != "" || provider == "openai-realtime", "mock": true})
 	})
 	mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()

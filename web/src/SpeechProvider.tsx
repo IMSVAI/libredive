@@ -1,23 +1,17 @@
 import {useEffect,useState} from "react";
 import {api} from "./api";
-import {ConfigChoices} from "./AgentConfigMenu";
 import {Spinner} from "./ui";
 
 const providers=[
   {value:"local",name:"Local Whisper"},
-  {value:"openai",name:"OpenAI Whisper API"},
-  {value:"google",name:"Google Cloud Speech-to-Text"},
-  {value:"azure",name:"Azure Speech"},
+  {value:"openai-realtime",name:"GPT Live Transcribe"},
 ];
 const path="/settings/whisper/provider";
-type Status={provider:string;configured:Record<string,boolean>;region:string;languageCode:string};
-const label=(id:string)=>providers.find(p=>p.value===id)?.name;
+type Status={provider:"local"|"openai-realtime";configured:boolean};
 
 export default function SpeechProvider({children}:{children:React.ReactNode}){
   const [saved,setSaved]=useState<Status>();
-  const [provider,select]=useState("local");
-  const [region,setRegion]=useState("");
-  const [language,setLanguage]=useState("");
+  const [provider,select]=useState<Status["provider"]>("local");
   const [key,setKey]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
@@ -27,8 +21,6 @@ export default function SpeechProvider({children}:{children:React.ReactNode}){
   function load(s:Status){
     setSaved(s);
     select(s.provider);
-    setRegion(s.region||"");
-    setLanguage(s.languageCode||"");
     setKey("");
   }
   useEffect(()=>{
@@ -40,24 +32,20 @@ export default function SpeechProvider({children}:{children:React.ReactNode}){
     return ()=>{live=false};
   },[refresh]);
 
-  const cloud=provider!=="local";
-  const configured=!!saved?.configured?.[provider];
-  const azure=provider==="azure";
-  const required=azure||provider==="google";
-  const valid=(!required||!!language.trim())&&(!cloud||((configured||!!key.trim())&&(!azure||!!region.trim())));
+  const cloud=provider==="openai-realtime";
+  const configured=saved?.configured;
+  const valid=(!cloud||configured||!!key.trim())&&(provider!==saved?.provider||!!key.trim());
   async function save(clearKey=false){
     if(busy||(!clearKey&&!valid))return;
     setBusy(true);setError("");setNotice("");
     try{
       const next=await api<Status>(path,clearKey?{provider,clearKey:true}:{
         provider,apiKey:cloud&&key.trim()?key.trim():undefined,
-        region:azure?region.trim():undefined,languageCode:cloud?language.trim():undefined,
       });
       load(next);
-      setNotice(clearKey?"API key removed.":"Speech recognition settings saved.");
+      setNotice(clearKey?"API key removed.":"Settings saved.");
     }catch{
-      // Never echo a provider response that might contain credentials.
-      setError(clearKey?"Could not remove the API key.":"Could not save settings. Check your key and provider details.");
+      setError(clearKey?"Could not remove the API key.":"Could not save speech settings. Check your API key and try again.");
     }finally{setBusy(false)}
   }
   return <>
@@ -65,34 +53,40 @@ export default function SpeechProvider({children}:{children:React.ReactNode}){
     <div className="settings-card">
       {error&&<div role="alert" className="error">{error}</div>}
       {!saved?(error?<button onClick={()=>reload(n=>n+1)}>Retry</button>:<Spinner label="Loading providers…" />):<>
-        <section className="config-option" role="group" aria-label="Speech provider">
-          <h3>Provider</h3>
-          <ConfigChoices choices={providers} current={provider} disabled={busy}
-            onChange={id=>{if(id!==provider){select(id);setKey("");setError("");setNotice("");setRegion(saved.region||"");setLanguage(saved.languageCode||((id==="google"||id==="azure")?navigator.language:""))}}}/>
-        </section>
-        <div className="setting-copy">Active provider · {label(saved.provider)}</div>
-        {cloud&&<>
-          <div className="setting-copy">Voice audio is sent to {label(provider)} for transcription. Provider charges may apply.</div>
-          <label className="setting-row">API key
-            <input key={provider} type="password" autoComplete="new-password" spellCheck={false}
-              disabled={busy} value={key} onChange={e=>setKey(e.target.value)}
-              placeholder={configured?"Saved · leave blank to keep":"Enter API key"} />
-          </label>
-          {azure&&<label className="setting-row">Azure region
-            <input disabled={busy} value={region} placeholder="koreacentral" onChange={e=>setRegion(e.target.value)} />
-          </label>}
-          <label className="setting-row">Language code {required?"(required)":"(optional)"}
-            <input disabled={busy} value={language} required={required} placeholder="ko-KR" onChange={e=>setLanguage(e.target.value)} />
-          </label>
-        </>}
+        <div className="setting-row">
+          <div><strong>Provider</strong>
+            <small>{cloud?"Audio is sent to OpenAI. API charges may apply.":"Transcribe audio on this computer."}</small>
+          </div>
+          <span>
+            <select aria-label="Speech provider" value={provider} disabled={busy}
+              onChange={e=>{
+                const id=e.target.value;
+                if(id==="local"||id==="openai-realtime"){
+                  select(id);setKey("");setError("");setNotice("");
+                }
+              }}>
+              {providers.map(p=><option key={p.value} value={p.value}>{p.name}</option>)}
+            </select>
+          </span>
+        </div>
+        {cloud&&<div className="setting-row">
+          <div><label htmlFor="speech-api-key"><strong>OpenAI API key</strong></label>
+            {configured&&<small className="ok-text"> ✓ Saved</small>}
+            <small>{configured?"Leave blank to keep the saved key.":"Required for live transcription."}</small>
+          </div>
+          <div className="agent-login-paste">
+            <input id="speech-api-key" type="password" size={32} autoComplete="new-password" spellCheck={false}
+              disabled={busy} value={key} onChange={e=>{setKey(e.target.value);setNotice("");setError("")}}
+              placeholder={configured?"Replace API key":"Enter API key"} />
+          </div>
+        </div>}
         <div className="form-actions wide">
+          {notice&&<span className="ok-text" role="status">{notice}</span>}
           {cloud&&configured&&<button disabled={busy} onClick={()=>void save(true)}>Remove saved key</button>}
           <button className="primary" disabled={busy||!valid} onClick={()=>void save()}>
             {busy?<Spinner compact label="Saving…" />:"Save"}
           </button>
         </div>
-        {notice&&<div className="setting-copy" role="status">{notice}</div>}
-
       </>}
     </div>
     {saved&&!cloud&&children}

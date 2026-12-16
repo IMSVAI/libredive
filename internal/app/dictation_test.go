@@ -79,3 +79,38 @@ func TestWhisperModels(t *testing.T) {
 		t.Fatal("STT flag lost")
 	}
 }
+
+func TestMockSpeechProvider(t *testing.T) {
+	mux := http.NewServeMux()
+	newMock().RegisterDictationRoutes(mux)
+	for _, tc := range []struct {
+		body, provider string
+		configured     bool
+		code           int
+	}{
+		{"", "local", false, 200},
+		{`{"provider":"openai-realtime"}`, "", false, 400},
+		{`{"provider":"openai-realtime","apiKey":"synthetic"}`, "openai-realtime", true, 200},
+		{"", "openai-realtime", true, 200},
+		{`{"provider":"local"}`, "local", true, 200},
+		{`{"provider":"openai-realtime"}`, "openai-realtime", true, 200},
+		{`{"provider":"openai-realtime","clearKey":true}`, "local", false, 200},
+		{"", "local", false, 200},
+	} {
+		method := "POST"
+		if tc.body == "" {
+			method = "GET"
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(method, "/api/settings/whisper/provider", strings.NewReader(tc.body)))
+		if w.Code != tc.code || strings.Contains(w.Body.String(), "synthetic") {
+			t.Fatal("unexpected status or key disclosure", w.Code)
+		}
+		if tc.code == 200 {
+			var got map[string]any
+			if json.Unmarshal(w.Body.Bytes(), &got) != nil || len(got) != 2 || got["provider"] != tc.provider || got["configured"] != tc.configured {
+				t.Fatal("invalid provider status")
+			}
+		}
+	}
+}

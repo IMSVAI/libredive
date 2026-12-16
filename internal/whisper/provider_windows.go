@@ -3,25 +3,15 @@ package whisper
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
-
-type providerConfig struct {
-	Provider string            `json:"provider"`
-	Region   string            `json:"region"`
-	Language string            `json:"languageCode"`
-	Keys     map[string][]byte `json:"keys"`
-}
-
-var regionPattern = regexp.MustCompile("^[a-z][a-z0-9]{1,48}$")
-var languagePattern = regexp.MustCompile("^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8}){0,3}$")
 
 func protect(data []byte, decrypt bool) ([]byte, error) {
 	if len(data) == 0 {
@@ -44,44 +34,52 @@ func protect(data []byte, decrypt bool) ([]byte, error) {
 	return append([]byte(nil), buf...), nil
 }
 
+const realtimeProvider = "openai-realtime"
+
+type providerConfig struct {
+	Provider string `json:"provider"`
+	Key      []byte `json:"protectedKey,omitempty"`
+}
+
 func (s *Store) loadProvider() {
-	var p providerConfig
+	s.provider = providerConfig{Provider: "local"}
 	data, err := os.ReadFile(filepath.Join(s.dir, "provider.json"))
-	if err != nil || json.Unmarshal(data, &p) != nil || !p.valid() {
-		p = providerConfig{Provider: "local"}
+	if err != nil {
+		return
 	}
-	s.provider = p
+	var saved struct {
+		providerConfig
+		Legacy json.RawMessage `json:"keys"`
+	}
+	if json.Unmarshal(data, &saved) != nil {
+		return
+	}
+	// Never reuse legacy credentials or opt users into sending audio to a new service.
+	if saved.Legacy != nil || !saved.valid() {
+		// If the directory is read-only, keep using local and retry on next launch.
+		_ = s.saveProvider(s.provider)
+		return
+	}
+	s.provider = saved.providerConfig
 }
 func (p providerConfig) valid() bool {
-	switch p.Provider {
-	case "local":
-		return true
-	case "azure":
-		if !regionPattern.MatchString(p.Region) {
-			return false
-		}
-	case "openai", "google":
-	default:
-		return false
-	}
-	return len(p.Keys[p.Provider]) > 0 && (languagePattern.MatchString(p.Language) || p.Provider == "openai" && p.Language == "")
+	return p.Provider == "local" || p.Provider == realtimeProvider && len(p.Key) > 0
 }
 func (p providerConfig) public() frame {
-	configured := map[string]bool{}
-	for _, k := range []string{"openai", "google", "azure"} {
-		configured[k] = len(p.Keys[k]) > 0
-	}
-	return frame{"provider": p.Provider, "region": p.Region, "languageCode": p.Language, "configured": configured}
+	return frame{"provider": p.Provider, "configured": len(p.Key) > 0}
 }
 func (s *Store) providerSettings(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Provider, Region, APIKey string
-		LanguageCode             *string
-		ClearKey                 bool
+		Provider, APIKey string
+		ClearKey         bool
 	}
-	if r.Method == "POST" && json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384)).Decode(&in) != nil {
-		http.Error(w, "Invalid provider settings.", 400)
-		return
+	if r.Method == "POST" {
+		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384))
+		d.DisallowUnknownFields()
+		if d.Decode(&in) != nil || d.Decode(new(any)) != io.EOF {
+			http.Error(w, "Invalid speech settings.", 400)
+			return
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -94,53 +92,42 @@ func (s *Store) providerSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := s.provider
-	p.Keys = map[string][]byte{}
-	for k, v := range s.provider.Keys {
-		p.Keys[k] = v
-	}
+	p.Provider = in.Provider
 	switch in.Provider {
 	case "local":
 		if in.ClearKey || in.APIKey != "" {
-			http.Error(w, "Select a cloud provider first.", 400)
+			http.Error(w, "Select GPT Live Transcribe to manage its key.", 400)
 			return
 		}
-	case "azure", "google", "openai":
-	default:
-		http.Error(w, "Unknown speech provider.", 400)
-		return
-	}
-	if in.ClearKey {
-		delete(p.Keys, in.Provider)
-		if p.Provider == in.Provider {
-			p.Provider = "local"
+	case realtimeProvider:
+		if in.ClearKey && in.APIKey != "" {
+			http.Error(w, "Choose either save or remove.", 400)
+			return
 		}
-	} else {
-		p.Provider = in.Provider
-		if in.LanguageCode != nil {
-			p.Language = strings.TrimSpace(*in.LanguageCode)
-		}
-		if in.Provider == "azure" && in.Region != "" {
-			p.Region = strings.ToLower(strings.TrimSpace(in.Region))
-		}
-		if key := strings.TrimSpace(in.APIKey); key != "" {
+		if in.ClearKey {
+			p = providerConfig{Provider: "local"}
+		} else if key := strings.TrimSpace(in.APIKey); key != "" {
 			if strings.IndexFunc(key, func(c rune) bool { return c < 33 || c > 126 }) >= 0 {
 				http.Error(w, "Invalid API key format.", 400)
 				return
 			}
-			v, err := protect([]byte(key), false)
+			encrypted, err := protect([]byte(key), false)
 			if err != nil {
 				http.Error(w, "Windows could not protect the API key.", 500)
 				return
 			}
-			p.Keys[in.Provider] = v
+			p.Key = encrypted
 		}
+	default:
+		http.Error(w, "Unknown speech provider.", 400)
+		return
 	}
 	if !p.valid() {
-		http.Error(w, "Check the API key, language code and Azure region.", 400)
+		http.Error(w, "Enter an OpenAI API key.", 400)
 		return
 	}
 	if err := s.saveProvider(p); err != nil {
-		http.Error(w, "Could not save provider settings.", 500)
+		http.Error(w, "Could not save speech settings.", 500)
 		return
 	}
 	s.provider = p

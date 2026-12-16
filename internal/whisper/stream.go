@@ -86,7 +86,7 @@ func (a *agreement) update(text string, n int) {
 
 type frame = map[string]any
 type stream struct {
-	cloud        *cloudSession
+	live         *realtimeSession
 	decode       func([]byte) (string, error)
 	emit         func(frame) error
 	vad          detector
@@ -113,7 +113,7 @@ func (s *stream) feed(data []byte) error {
 				return err
 			}
 		}
-		if s.cloud != nil && s.cloud.Provider != "openai" && s.vad.speaking && len(s.audio)-s.cloud.sent >= 3072 {
+		if s.live != nil && s.vad.speaking && len(s.audio)-s.live.sent >= 3072 {
 			if err := s.partial(); err != nil {
 				return err
 			}
@@ -143,11 +143,11 @@ func (s *stream) feed(data []byte) error {
 	return nil
 }
 func (s *stream) partial() error {
-	if s.cloud != nil {
-		if !s.vad.speaking || s.cloud.Provider == "openai" || len(s.audio) == 0 {
+	if s.live != nil {
+		if !s.vad.speaking || len(s.audio) == 0 {
 			return nil
 		}
-		text, err := s.cloud.push(s.audio, false)
+		text, err := s.live.push(s.audio, false)
 		if err != nil || text == s.a.last {
 			return err
 		}
@@ -176,11 +176,11 @@ func (s *stream) partial() error {
 	return s.emit(frame{"type": "partial", "utteranceId": s.id, "seq": s.a.seq, "text": strings.TrimSpace(s.prefix + " " + text), "stable": strings.TrimSpace(s.prefix + " " + strings.Join(s.a.committed, " "))})
 }
 func (s *stream) finalText() (string, error) {
-	if s.cloud != nil {
+	if s.live != nil {
 		if len(s.audio) == 0 {
 			return "", nil
 		}
-		return s.cloud.push(s.audio, true)
+		return s.live.push(s.audio, true)
 	}
 	if s.a.settled && s.a.last != "" && len(s.audio)-s.a.covered <= 1200*32 {
 		return s.a.last, nil

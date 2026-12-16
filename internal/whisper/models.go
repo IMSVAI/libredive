@@ -45,17 +45,18 @@ var models = []Model{
 }
 
 type Store struct {
-	provider  providerConfig
-	mu        sync.Mutex
-	dir, url  string
-	cat       Catalog
-	busy      bool
-	recording bool
-	life      context.Context
-	idle      time.Duration
-	warm      *warmSlot
-	inUse     *warmSlot
-	startGPU  func(context.Context, string, bool) (decoder, error)
+	provider    providerConfig
+	realtimeURL string // Test fixtures may substitute a loopback server.
+	mu          sync.Mutex
+	dir, url    string
+	cat         Catalog
+	busy        bool
+	recording   bool
+	life        context.Context
+	idle        time.Duration
+	warm        *warmSlot
+	inUse       *warmSlot
+	startGPU    func(context.Context, string, bool) (decoder, error)
 }
 
 func New(stateDir string) *Store {

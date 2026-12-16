@@ -36,7 +36,7 @@ func (s *Store) Register(ctx context.Context, m *http.ServeMux) {
 		s.mu.Lock()
 		p := s.provider
 		s.mu.Unlock()
-		if p.Provider != "" && p.Provider != "local" {
+		if p.Provider == realtimeProvider {
 			reply(w, frame{"available": p.valid(), "preparing": false})
 			return
 		}
@@ -84,7 +84,7 @@ func (s *Store) socket(parent context.Context, w http.ResponseWriter, r *http.Re
 	s.mu.Lock()
 	model := s.find(s.cat.Active)
 	p := s.provider
-	remote := p.Provider != "" && p.Provider != "local"
+	remote := p.Provider == realtimeProvider
 	if s.recording || (!remote && (model == nil || !s.installed(model))) {
 		s.mu.Unlock()
 		emit(frame{"type": "error", "message": "Select an installed model and close any other recording."})
@@ -155,12 +155,12 @@ func (s *Store) socket(parent context.Context, w http.ResponseWriter, r *http.Re
 	}
 	st := stream{emit: emit}
 	if remote {
-		st.cloud, err = newCloud(ctx, p)
+		st.live, err = newRealtime(ctx, p, s.realtimeURL)
 		if err != nil {
 			emit(frame{"type": "error", "message": err.Error()})
 			return
 		}
-		defer st.cloud.close()
+		defer st.live.close()
 	} else {
 		st.decode = worker.transcribe
 	}

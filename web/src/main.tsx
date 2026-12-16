@@ -76,7 +76,7 @@ function Workspace({appearance,ready,general}:{general?:Instance;appearance:Retu
  const [messages,setMessages]=useState<ChatMessage[]>([]);
  const [error,setError]=useState("");
  const [live,setLive]=useState(false);
- const [settings,setSettings]=useState<""|"general"|"opencode">("");
+ const [settings,setSettings]=useState<""|"general"|"harness">("");
  const [dialog,setDialog]=useState("");
  const [generation,restart]=useState(0);
  const [prompt,setPrompt]=useState("");
@@ -460,7 +460,7 @@ function Workspace({appearance,ready,general}:{general?:Instance;appearance:Retu
       </main>
     </div>
     {dialog==="switch"&&active&&<SwitchHarnessDialog current={active.image} images={images} onCancel={()=>setDialog("")} onChanged={async image=>{await act("switch",{image})}}/>}
-    {(dialog==="channel"||dialog==="chat")&&<ChannelDialog onAgents={()=>{setDialog("");setSettings("opencode")}} chat={dialog==="chat"}
+    {(dialog==="channel"||dialog==="chat")&&<ChannelDialog onAgents={()=>{setDialog("");setSettings("harness")}} chat={dialog==="chat"}
        onCancel={()=>setDialog("")} onDone={i=>{rememberChat(i);void open(i,true);void list()}}/>}
    </>}
  </div>

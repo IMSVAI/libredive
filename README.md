@@ -15,14 +15,14 @@ The [install script](site/public/install.ps1) downloads the latest stable instal
 ## Try voice mode
 
 1. Open libredive, set up a coding harness, and sign in if prompted. Choose **Claude Code**, **Codex**, **OpenCode**, or **Antigravity**.
-2. In **Settings → Preferences → Voice input · Whisper**, download a model and make sure it is marked **Active**.
+2. In **Settings → Speech**, choose **Local Whisper** and download a model, or select **GPT Live Transcribe**, enter your OpenAI API key and save.
 3. Open a chat, select the microphone, and say “Open Notepad and type a short packing list.” When you pause, libredive sends the transcript to that chat. Select **Exit voice mode** to stop listening.
 
 You can also type a request in chat without downloading a speech model.
 
 ## How it works
 
-- **Speech recognition.** [whisper.cpp](https://github.com/ggml-org/whisper.cpp) transcribes microphone audio on your PC. Models download on demand. libredive uses Vulkan GPU acceleration when available and falls back to the CPU.
+- **Speech recognition.** [whisper.cpp](https://github.com/ggml-org/whisper.cpp) transcribes microphone audio on your PC. Models download on demand. libredive uses Vulkan GPU acceleration when available and falls back to the CPU. If you choose [GPT Live Transcribe](https://developers.openai.com/api/docs/guides/realtime-transcription/), libredive sends speech to OpenAI for transcription. API charges may apply. Windows DPAPI protects the saved key for your user account.
 - **Agent sessions.** A coding harness runs the agent that works on your request. libredive starts [paddock](https://github.com/jmbyun/paddock), a local daemon and CLI that manages agents through the Agent Client Protocol (ACP). libredive talks to the daemon over a Windows named pipe to start or resume sessions and stream replies into the chat.
 - **Desktop control.** libredive starts UltraVNC in your Windows session. Its VNC listener uses a temporary port on `127.0.0.1` and a fresh password. The app’s `libredive.exe mcp` process connects to that server and exposes desktop actions to the agent through the Model Context Protocol (MCP). For example, the agent can call `screenshot` to locate a text field, `click` to focus it, and `type_text` to enter text.
 

@@ -137,7 +137,7 @@ export function useDictation(prompt: string, setPrompt: (value: string) => void,
       mic = mock.current ? {stop(){}} : await startMic(pcm=>{
         if(!ready || ticket!==epoch.current || socket?.readyState!==WebSocket.OPEN) return;
         if (socket.bufferedAmount > 32000 * 10) {
-          setError("The speech service is falling behind. Try another speech provider in Settings → Agents.");
+          setError("The speech service is falling behind. Try another speech provider in Settings → Speech.");
           release();
           return;
         }
@@ -231,7 +231,7 @@ export function useDictation(prompt: string, setPrompt: (value: string) => void,
       clearTimeout(finishTimer);
       // release() detaches a deliberate close before calling socket.close().
       setError(previous => previous || "Voice connection closed unexpectedly ("+event.code+"). "+
-        (event.reason || "Try again or select another speech provider in Settings → Agents."));
+        (event.reason || "Try again or select another speech provider in Settings → Speech."));
       // Whatever was showing as a partial stays: it is the best we have.
       committed.current = joinText(committed.current, partial.current);
       partial.current = ""; setTranscript("");

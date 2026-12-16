@@ -20,7 +20,7 @@ The page uses the local adapter agreed with the Paddock backend. The original Im
 | settings/appearance | GET and PUT /api/settings/appearance |
 | health, usage | GET /api/health and GET /api/usage?refresh=1 via DesktopSettings |
 
-Settings retains General (daemon and live updates), Preferences (appearance), Agents (supported harnesses from the catalog) and Usage (provider limits). The supported list does not assert installation or sign-in status. Base account, Hub, installer updates, remote approvals, Forums, queue preferences, secret storage, managed login, model accounts, connectors, channel administration, mailbox and API history are omitted.
+Settings retains General (daemon and live updates), Preferences (appearance), AI Harness (agent installation and sign-in), Speech (recognition provider and local models) and Usage (provider limits). The supported list does not assert installation or sign-in status. Base account, Hub, installer updates, remote approvals, Forums, queue preferences, secret storage, managed login, model accounts, connectors, channel administration, mailbox and API history are omitted.
 
 ## HTTP contract
 
@@ -60,15 +60,18 @@ Each event is one flushed JSON line with an increasing positive sequence. Reconn
 The mock simulates tools and replies without executing commands or persisting attachments. Real Paddock integration belongs to the adapter.
 
 
-## Local Whisper dictation
+## Speech recognition
 
 The desktop backend registers these routes through `RegisterDictationRoutes(*http.ServeMux)`.
 All HTTP requests use the existing per-run bearer token.
 
+- GET /api/settings/whisper/provider returns `{provider,configured}`. The provider is `local` or `openai-realtime`. The boolean `configured` indicates whether a protected key is saved.
+- POST /api/settings/whisper/provider accepts `{provider,apiKey?,clearKey?}` and returns the same fields as GET. Select `openai-realtime` to save or reuse a key. Sending `clearKey:true` removes it and selects local. Changes during recording return 409. Legacy provider settings reset to local.
+- GPT Live Transcribe uses local voice activity detection. The backend resamples each speech segment to 24 kHz mono PCM16 and streams it to OpenAI over a [Realtime transcription session](https://developers.openai.com/api/docs/guides/realtime-transcription/). Only the completed transcript matching the committed item is eligible for automatic sending.
 - GET /api/settings/whisper/models returns `{active:string,recommended:string,reason?:string,models:[{id:string,label:string,sizeBytes:number,ramBytes:number,installed:boolean,downloading?:boolean,downloadedBytes?:number,error?:string}]}`. Empty active means no model selected. The backend supplies the hardware recommendation.
 - POST /api/settings/whisper/models/{id}/download starts an asynchronous download. Poll the list while downloading.
 - POST /api/settings/whisper/models/{id}/select activates an installed model.
 - DELETE /api/settings/whisper/models/{id} removes the model and clears active if selected. Mutations take empty bodies and return 2xx on success. Refresh the list after each mutation.
-- GET /api/dictation returns `{available:boolean}` when queried by the composer.
+- GET /api/dictation returns `{available:boolean,preparing:boolean}` when queried by the composer.
 - WS /api/dictation/ws accepts the same loopback Origin and Host as the page. The browser offers protocols `dictation` and `bearer.<token>`. The app validates and strips the credential before the backend accepts `dictation`. Never include the credential in a URL.
 - Client sends binary signed PCM16 little-endian, 16 kHz mono, and JSON control frames with type `flush` (request final) or `stop` (release). Server JSON types follow imrs. Send `ready`, then `speech.start` before each utterance, optional `partial` frames and a `final` frame with text. Send `error` with message on failure. Each final includes numeric `utteranceId` and `reason`. A natural `pause` sends only the finalized utterance once through the current turn endpoint with `stt:true` and keeps listening. The backend annotates the agent prompt with [STT]. Explicit exit requests a `flush` and appends remaining speech to the draft without sending. Keyboard messages omit stt.
