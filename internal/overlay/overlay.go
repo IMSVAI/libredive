@@ -10,18 +10,16 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-	"unsafe"
 
-	"github.com/Microsoft/go-winio"
-	"golang.org/x/sys/windows"
+	"github.com/IMSVAI/libredive/internal/localipc"
 )
 
 type Event struct {
-	X, Y, Width, Height    int
-	Action string
+	X, Y, Width, Height int
+	Action              string
 }
 
-const prefix = `\\.\pipe\libredive-overlay-`
+const prefix = `libredive-overlay-`
 
 func (e Event) Valid() bool {
 	switch e.Action {
@@ -44,7 +42,7 @@ func Notify(dir string, e Event) bool {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
 	defer cancel()
-	c, err := winio.DialPipeContext(ctx, prefix+id)
+	c, err := localipc.Dial(ctx, prefix+id)
 	if err != nil {
 		return false
 	}
@@ -58,11 +56,7 @@ func Notify(dir string, e Event) bool {
 }
 func Listen(dir string, fn func(Event) bool) (func(), error) {
 	id := rand.Text()
-	user, err := windows.GetCurrentProcessToken().GetTokenUser()
-	if err != nil {
-		return nil, err
-	}
-	l, err := winio.ListenPipe(prefix+id, &winio.PipeConfig{SecurityDescriptor: "D:P(A;;GA;;;" + user.User.Sid.String() + ")"})
+	l, err := localipc.Listen(prefix+id, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -90,23 +84,4 @@ func Listen(dir string, fn func(Event) bool) (func(), error) {
 			os.Remove(file)
 		}
 	}, nil
-}
-
-// Pointer returns the initial physical cursor location in framebuffer pixels.
-func Pointer(w, h int) (int, int, bool) {
-	var pt struct{ X, Y int32 }
-	ok, _, _ := windows.NewLazySystemDLL("user32.dll").NewProc("GetPhysicalCursorPos").Call(uintptr(unsafe.Pointer(&pt)))
-	ox, oy := (Event{Width: w, Height: h}).Physical()
-	x, y := int(pt.X)-ox, int(pt.Y)-oy
-	return x, y, ok != 0 && x >= 0 && y >= 0 && x < w && y < h
-}
-
-// RFB begins at (0,0). A primary-only capture has no virtual offset.
-func (e Event) Physical() (int, int) {
-	metrics := windows.NewLazySystemDLL("user32.dll").NewProc("GetSystemMetrics")
-	get := func(k uintptr) int { v, _, _ := metrics.Call(k); return int(int32(v)) }
-	if e.Width == get(78) && e.Height == get(79) {
-		return e.X + get(76), e.Y + get(77)
-	}
-	return e.X, e.Y
 }

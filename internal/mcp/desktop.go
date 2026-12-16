@@ -9,21 +9,37 @@ import (
 	"image/jpeg"
 	"image/png"
 	"math"
-	"net"
 	"os"
-	"path/filepath"
 	"time"
 
+	"github.com/IMSVAI/libredive/internal/appdir"
 	"github.com/IMSVAI/libredive/internal/keys"
 	"github.com/IMSVAI/libredive/internal/overlay"
 	"github.com/IMSVAI/libredive/internal/rfb"
-	"github.com/IMSVAI/libredive/internal/vncserver"
 	"golang.org/x/image/draw"
 )
 
+// screen is the self-control surface: the local VNC server on Windows
+// (rfb.Client) and CoreGraphics/ScreenCaptureKit on macOS. Coordinates are
+// full-resolution screen pixels; tools scale them from screenshot pixels.
+type screen interface {
+	Size() (int, int)
+	Capture(timeout time.Duration) (*image.RGBA, error)
+	Glide(fx, fy, tx, ty int, progress func(int, int)) error
+	Click(x, y int, button byte, count int, modifiers []uint32) error
+	Scroll(x, y int, direction string, amount int) error
+	DragWithProgress(fx, fy, tx, ty int, button byte, steps int, duration time.Duration, progress func(int, int)) error
+	TapKeys(keysyms []uint32) error
+	SendKeys(events []rfb.KeyStroke, gap time.Duration) error
+	ReadClipboard() (string, error)
+	SetClipboard(text string) error
+	Err() error
+	Close() error
+}
+
 type desktop struct {
 	dir  string
-	c    *rfb.Client
+	c    screen
 	last overlay.Event
 }
 
@@ -71,7 +87,7 @@ func stateDir() string {
 	if dir := os.Getenv("LIBREDIVE_STATE"); dir != "" {
 		return dir
 	}
-	return filepath.Join(os.Getenv("LOCALAPPDATA"), "libredive")
+	return appdir.Default()
 }
 func (d *desktop) close() {
 	if d.c != nil {
@@ -87,19 +103,12 @@ func (d *desktop) connect() (*image.RGBA, error) {
 		return nil, nil
 	}
 	d.close()
-	dir := d.directory()
-	info, err := vncserver.ReadInfo(dir)
+	c, err := openScreen(d.directory())
 	if err != nil {
 		return nil, err
 	}
-	if host, _, e := net.SplitHostPort(info.Addr); e != nil || !net.ParseIP(host).IsLoopback() {
-		return nil, errors.New("expected local VNC address")
-	}
-	d.c, err = rfb.Dial(info.Addr, info.Password, timeout)
-	if err != nil {
-		return nil, err
-	}
-	img, err := d.c.Capture(timeout)
+	d.c = c
+	img, err := c.Capture(timeout)
 	if err != nil {
 		d.close()
 	}
@@ -237,7 +246,7 @@ func (d *desktop) call(name string, a object) ([]object, error) {
 	}
 	return []object{message("OK")}, nil
 }
-func typeText(c *rfb.Client, a object) error {
+func typeText(c screen, a object) error {
 	text := a["text"].(string)
 	var strokes []rfb.KeyStroke
 	var err error
@@ -252,7 +261,7 @@ func typeText(c *rfb.Client, a object) error {
 			return e
 		}
 		time.Sleep(300 * time.Millisecond)
-		chord, _ := keys.Chord("ctrl+v")
+		chord, _ := keys.Chord(pasteChord)
 		e = c.TapKeys(chord)
 		time.Sleep(400 * time.Millisecond)
 		return errors.Join(e, c.SetClipboard(old))

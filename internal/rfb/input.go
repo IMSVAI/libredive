@@ -136,8 +136,8 @@ func (c *Client) Glide(fx, fy, tx, ty int, progress func(int, int)) error {
 	if err := c.checkPoint(tx, ty); err != nil {
 		return err
 	}
-	distance := math.Hypot(float64(tx-fx), float64(ty-fy))
-	if distance == 0 {
+	frames := GlideFrames(fx, fy, tx, ty)
+	if frames == 0 {
 		if err := c.Move(tx, ty); err != nil {
 			return err
 		}
@@ -146,11 +146,26 @@ func (c *Client) Glide(fx, fy, tx, ty int, progress func(int, int)) error {
 		}
 		return nil
 	}
-	frames := 9 + min(9, int(math.Round(distance/160)))
 	return c.path(fx, fy, tx, ty, 0, frames, time.Second*time.Duration(frames)/60, progress)
 }
 
+// GlideFrames is how many 60 Hz frames a pointer glide takes: 0 when there
+// is nothing to move. Shared by every platform's pointer.
+func GlideFrames(fx, fy, tx, ty int) int {
+	distance := math.Hypot(float64(tx-fx), float64(ty-fy))
+	if distance == 0 {
+		return 0
+	}
+	return 9 + min(9, int(math.Round(distance/160)))
+}
+
 func (c *Client) path(fx, fy, tx, ty int, mask byte, steps int, duration time.Duration, progress func(int, int)) error {
+	return EasePath(fx, fy, tx, ty, steps, duration, func(x, y int) error { return c.write(pointerEvent(nil, x, y, mask)) }, progress)
+}
+
+// EasePath sends an eased path on an absolute schedule, so the time spent
+// sending does not add to each frame interval.
+func EasePath(fx, fy, tx, ty, steps int, duration time.Duration, send func(int, int) error, progress func(int, int)) error {
 	start := time.Now()
 	for i := 1; i <= steps; i++ {
 		t := float64(i) / float64(steps)
@@ -158,7 +173,7 @@ func (c *Client) path(fx, fy, tx, ty int, mask byte, steps int, duration time.Du
 		x := fx + int(math.Round(float64(tx-fx)*t))
 		y := fy + int(math.Round(float64(ty-fy)*t))
 		time.Sleep(time.Until(start.Add(duration * time.Duration(i) / time.Duration(steps))))
-		if err := c.write(pointerEvent(nil, x, y, mask)); err != nil {
+		if err := send(x, y); err != nil {
 			return err
 		}
 		if progress != nil {

@@ -10,8 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/Microsoft/go-winio"
-	"golang.org/x/sys/windows"
+	"github.com/IMSVAI/libredive/internal/localipc"
 )
 
 func enabledRoles() (bool, bool) {
@@ -76,14 +75,10 @@ type response struct {
 	Error  string
 }
 
-const pipePrefix = `\\.\pipe\libredive-role-`
+const pipePrefix = `libredive-role-`
 
 func Listen(id string, dispatch Dispatch) (io.Closer, error) {
-	user, err := windows.GetCurrentProcessToken().GetTokenUser()
-	if err != nil {
-		return nil, err
-	}
-	l, err := winio.ListenPipe(pipePrefix+id, &winio.PipeConfig{InputBufferSize: 65536, OutputBufferSize: 65536, SecurityDescriptor: "D:P(A;;GA;;;" + user.User.Sid.String() + ")"})
+	l, err := localipc.Listen(pipePrefix+id, 65536)
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +114,7 @@ func (d *desktop) invoke(tool string, a object) ([]object, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	c, err := winio.DialPipeContext(ctx, pipePrefix+os.Getenv("LIBREDIVE_PIPE"))
+	c, err := localipc.Dial(ctx, pipePrefix+os.Getenv("LIBREDIVE_PIPE"))
 	if err != nil {
 		return nil, errors.New("Libredive is unavailable")
 	}
