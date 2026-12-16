@@ -10,75 +10,55 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// The pipe may deliver messages from any goroutine. Only enabled is shared.
+// Interface replies may arrive from any goroutine.
 // All window handles and stack changes belong to the WebView thread.
 type bubbleBoard struct {
-	view    *appView
-	dpi     int
-	enabled atomic.Bool
-	running bool
-	stacks  map[string][]*bubble
-	created int
-	pool    []*overlay
-	timer   *time.Timer
+	chatID    atomic.Pointer[string]
+	hover     bubbleHover
+	dismissed map[string]bool
+	view      *appView
+	dpi       int
+	enabled   atomic.Bool
+	running   bool
+	stacks    map[string][]*bubble
+	created   int
+	pool      []*overlay
+	timer     *time.Timer
 }
 type bubble struct {
-	replyID string
-	window  *overlay
-	expires time.Time
+	fitWidth, fitHeight int
+	raw, plain          string
+	bounds              winRect
+	replyID             string
+	window              *overlay
+	expires             time.Time
 }
 
-func validAnchor(a string) bool {
-	switch a {
-	case "left-center", "right-center", "center", "top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right":
-		return true
-	}
-	return false
-}
 func bubbleDuration(text string) time.Duration {
 	return min(20*time.Second, 5*time.Second+time.Duration(utf8.RuneCountInString(text))*100*time.Millisecond)
 }
-func (b *bubbleBoard) accept(text, anchor string) bool {
-	text = strings.TrimSpace(text)
-	if !b.enabled.Load() || !validAnchor(anchor) || text == "" || strings.ContainsRune(text, 0) {
-		return false
-	}
-	b.view.Dispatch(func() {
-		if b.enabled.Load() {
-			b.add(text, anchor)
-		}
-	})
-	return true
-}
-func (b *bubbleBoard) add(text, anchor string) {
-	b.put(text, anchor, "")
-}
 func (b *bubbleBoard) reply(id, text string, delta bool) {
-	if !b.enabled.Load() || id == "" || text == "" {
+	if !b.enabled.Load() || b.dismissed[id] || id == "" || text == "" {
 		return
 	}
 	const anchor = "right-center"
 	for _, m := range b.stacks[anchor] {
 		if m.replyID == id {
 			if delta {
-				text = m.window.text + text
+				text = m.raw + text
 			}
-			m.window.text = shortReply(text)
+			m.raw = text
+			m.plain = plainReply(text)
+			m.window.text = m.plain
+			m.fitWidth = 0
 			m.expires = time.Now().Add(bubbleDuration(m.window.text))
 			b.update()
 			return
 		}
 	}
 	if strings.TrimSpace(text) != "" {
-		b.put(shortReply(text), anchor, id)
+		b.put(text, anchor, id)
 	}
-}
-func shortReply(text string) string {
-	r := []rune(strings.ReplaceAll(text, "\x00", ""))
-	if len(r) > 240 {
-		return string(r[:239]) + "…"
-	}
-	return string(r)
 }
 func (b *bubbleBoard) put(text, anchor, id string) {
 	stack := b.stacks[anchor]
@@ -97,16 +77,21 @@ func (b *bubbleBoard) put(text, anchor, id string) {
 			return
 		}
 	}
-	o.text = text
-	b.stacks[anchor] = append(stack, &bubble{replyID: id, window: o, expires: time.Now().Add(bubbleDuration(text))})
+	o.text = plainReply(text)
+	b.stacks[anchor] = append(stack, &bubble{raw: text, plain: o.text, replyID: id, window: o, expires: time.Now().Add(bubbleDuration(o.text))})
 	b.update()
 }
 func (b *bubbleBoard) recycle(m *bubble) {
+	if b.hover.target == m {
+		b.hover.hide()
+	}
 	procShowWindow.Call(m.window.hwnd, 0)
 	m.window.text = ""
 	b.pool = append(b.pool, m.window)
 }
 func (b *bubbleBoard) clear() {
+	b.watchBubbles(false)
+	b.dismissed = nil
 	if b.timer != nil {
 		b.timer.Stop()
 		b.timer = nil
@@ -118,7 +103,31 @@ func (b *bubbleBoard) clear() {
 		delete(b.stacks, key)
 	}
 }
+func (b *bubbleBoard) interfaceReply(chatID, id, text string, delta bool) {
+	session := b.chatID.Load()
+	if session == nil || chatID == "" || *session != chatID {
+		return
+	}
+	b.view.Dispatch(func() {
+		if session == b.chatID.Load() {
+			b.reply(id, text, delta)
+		}
+	})
+}
+
+func (b *bubbleBoard) voice(s voiceState) {
+	if current := b.chatID.Load(); s.Status == "listening" && (current == nil || *current != s.ChatID) {
+		b.clear()
+		id := s.ChatID
+		b.chatID.Store(&id)
+	}
+	b.state(s.Status == "listening", s.Running)
+}
+
 func (b *bubbleBoard) state(listening, running bool) {
+	if !listening {
+		b.chatID.Store(nil)
+	}
 	b.enabled.Store(listening)
 	if !listening || running && !b.running {
 		b.clear()
@@ -129,12 +138,17 @@ func (b *bubbleBoard) state(listening, running bool) {
 	}
 }
 func (b *bubbleBoard) close() {
+	b.chatID.Store(nil)
 	b.enabled.Store(false)
 	b.clear()
 	for _, o := range b.pool {
 		o.destroy()
 	}
 	b.pool = nil
+	if b.hover.button != nil {
+		b.hover.button.destroy()
+		b.hover.button = nil
+	}
 }
 func (b *bubbleBoard) update() {
 	if b.timer != nil {
@@ -146,6 +160,7 @@ func (b *bubbleBoard) update() {
 	now := time.Now()
 	const fade = 250 * time.Millisecond
 	var next time.Duration
+	active := false
 	for anchor, stack := range b.stacks {
 		kept := stack[:0]
 		for _, m := range stack {
@@ -171,8 +186,10 @@ func (b *bubbleBoard) update() {
 		b.stacks[anchor] = kept
 		if b.view.hwnd != 0 {
 			b.layout(anchor, kept, work)
+			active = active || len(kept) > 0
 		}
 	}
+	b.watchBubbles(active)
 	if next > 0 {
 		b.timer = time.AfterFunc(next, func() { b.view.Dispatch(b.update) })
 	}
@@ -188,12 +205,18 @@ func (b *bubbleBoard) layout(anchor string, stack []*bubble, work winRect) {
 	middle := anchor == "left-center" || anchor == "right-center" || anchor == "center"
 	sizes := make([][2]int, len(stack))
 	total := -gap
+	height := int(work.Bottom - work.Top)
+	limit := min(height*2/5, (height-2*pad-gap*(len(stack)-1))/max(1, len(stack)))
 	for i, m := range stack {
-		w, h := m.window.measure(min(420*b.dpi/96, width/3-2*pad))
-		if middle {
-			// Bound the stack and let DrawText ellipsize overflowing replies.
-			h = min(h, min(122*b.dpi/96, (int(work.Bottom-work.Top)-2*pad-2*gap)/3))
+		if m.plain == "" {
+			procShowWindow.Call(m.window.hwnd, 0)
+			m.bounds = winRect{}
+			if b.hover.target == m {
+				b.hover.hide()
+			}
+			continue
 		}
+		w, h := m.fit(min(420*b.dpi/96, width/3-2*pad), limit)
 		sizes[i] = [2]int{w, h}
 		total += h + gap
 	}
@@ -202,6 +225,9 @@ func (b *bubbleBoard) layout(anchor string, stack []*bubble, work winRect) {
 	}
 	for i := len(stack) - 1; i >= 0; i-- {
 		w, h := sizes[i][0], sizes[i][1]
+		if w == 0 {
+			continue
+		}
 		x := pad
 		switch anchor {
 		case "center", "top-center", "bottom-center":
@@ -213,7 +239,16 @@ func (b *bubbleBoard) layout(anchor string, stack []*bubble, work winRect) {
 		if strings.HasPrefix(anchor, "bottom") {
 			top = int(work.Bottom) - y - h
 		}
-		stack[i].window.showAt(int(work.Left)+x, top, w, h)
+		m := stack[i]
+		left := int(work.Left) + x
+		r := winRect{Left: int32(left), Top: int32(top), Right: int32(left + w), Bottom: int32(top + h)}
+		if !m.window.showAt(left, top, w, h) {
+			r = winRect{}
+		}
+		if b.hover.target == m && m.bounds != r {
+			b.hover.hide()
+		}
+		m.bounds = r
 		y += h + gap
 	}
 }
@@ -236,6 +271,9 @@ func (o *overlay) drawTextSize(dc uintptr, r *winRect, flags uintptr, size int) 
 	g("SetBkMode").Call(dc, 1)
 	g("SetTextColor").Call(dc, 0xffffff)
 	chars, _ := windows.UTF16FromString(o.text)
+	if flags&0x20 == 0 {
+		flags |= 0x10
+	} // DT_WORDBREAK unless DT_SINGLELINE
 	// DT_NOPREFIX keeps ampersands literal. DT_WORDBREAK wraps Korean and English.
-	user32.NewProc("DrawTextW").Call(dc, uintptr(unsafe.Pointer(&chars[0])), uintptr(len(chars)-1), uintptr(unsafe.Pointer(r)), flags|0x800|0x10)
+	user32.NewProc("DrawTextW").Call(dc, uintptr(unsafe.Pointer(&chars[0])), uintptr(len(chars)-1), uintptr(unsafe.Pointer(r)), flags|0x800)
 }

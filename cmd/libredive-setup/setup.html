@@ -195,9 +195,10 @@ html:lang(ko) body { font-family:"Malgun Gothic","Segoe UI",sans-serif; word-bre
     pages.forEach((name) => { $(name).hidden = name !== page; });
     Array.from($("rail").children).forEach((item, i) => { item.className = i === at ? "now" : i < at ? "past" : ""; });
     if (page === "options") {
-      const previous = $("model").value;
+      const previous = $("model").selectedIndex < 0 ? null : $("model").value;
       $("model").replaceChildren(...view.models.map(m => new Option(m.text, m.id)));
-      $("model").value = previous;
+      $("model").value = view.models.some(m => m.id === previous)
+        ? previous : view.models.find(m => m.default).id;
     }
     if (page === "done") {
       $("doneTitle").textContent = view.doneTitle;

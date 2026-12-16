@@ -18,12 +18,16 @@ func voiceStore(in *installer) modelStore {
 }
 
 type modelChoice struct {
-	ID   string `json:"id"`
-	Text string `json:"text"`
+	Default bool   `json:"default"`
+	ID      string `json:"id"`
+	Text    string `json:"text"`
 }
 
 func modelOptions(w *wizard, c whisper.Catalog) []modelChoice {
-	out := []modelChoice{{"", w.tr("Skip or keep current model")}}
+	out := []modelChoice{{Text: w.tr("Skip download")}}
+	var smallest int64
+	selected := 0
+	installed := false
 	for _, m := range c.Models {
 		label := m.Label + " · " + strconv.FormatInt((m.SizeBytes+999999)/1000000, 10) + " MB"
 		if m.ID == c.Recommended {
@@ -32,8 +36,17 @@ func modelOptions(w *wizard, c whisper.Catalog) []modelChoice {
 		if m.Installed {
 			label += " · " + w.tr("Installed")
 		}
-		out = append(out, modelChoice{m.ID, label})
+		installed = installed || m.Installed
+		if m.SizeBytes > 0 && (smallest == 0 || m.SizeBytes < smallest) {
+			smallest, selected = m.SizeBytes, len(out)
+		}
+		out = append(out, modelChoice{ID: m.ID, Text: label})
 	}
+	if installed {
+		out[0].Text = w.tr("Keep current model")
+		selected = 0
+	}
+	out[selected].Default = true
 	return out
 }
 

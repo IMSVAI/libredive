@@ -11,12 +11,14 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/IMSVAI/libredive/internal/paddock"
 	"github.com/IMSVAI/libredive/internal/vncserver"
 	"github.com/Microsoft/go-winio"
 	"golang.org/x/sys/windows"
 )
 
 type Supervisor struct {
+	Routes   *paddock.Routes
 	Endpoint string
 	job      windows.Handle
 	lock     *os.File
@@ -94,6 +96,10 @@ func Start(ctx context.Context, bin, state string) (*Supervisor, error) {
 	}
 	pipe := "libredive-" + rand.Text()
 	s.Endpoint = "npipe:////./pipe/" + pipe
+	s.Routes, err = paddock.PrepareRoutes(filepath.Join(state, "paddock-managed.json"))
+	if err != nil {
+		return nil, err
+	}
 	daemon, err := s.launch(filepath.Join(bin, "paddock.exe"), "daemon", "--host", s.Endpoint, "--state", filepath.Join(state, "paddock-managed.json"))
 	if err != nil {
 		return nil, err

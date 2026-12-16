@@ -1,10 +1,10 @@
-import {isLiveMessage,sessionKey,uniqueSessions} from "./chat-order";
+import {channelsEnabled,chatTitle,firstUserTitle,isLiveMessage,sessionKey,sessionTitle,uniqueSessions} from "./chat-order";
 import {VoiceActivity} from "./voice-activity";
 import {useDictation} from "./dictation";
 import "./dictation.css";
 import {useState,useEffect,useRef,useLayoutEffect,useCallback} from "react";
 import {createRoot} from "react-dom/client";
-import {api,request,agentPath,imageLabel,errorText,type Catalog,type Instance,type Update} from "./api";
+import {api,request,agentPath,imageLabel,when,errorText,type Catalog,type Instance,type Update} from "./api";
 import {ChannelList,ChannelHeader,ChannelDialog} from "./ChannelList";
 import AgentConfigMenu from "./AgentConfigMenu";
 import Onboarding from "./Onboarding";
@@ -91,9 +91,9 @@ function Workspace({appearance,ready,general}:{general?:Instance;appearance:Retu
  const [pageFailed,setPageFailed]=useState(false);
  const refreshPending=useRef(false);
  const recent=useRef<Instance[]>([]);
+ const [firstTurns,setFirstTurns]=useState(new Map<string,string>());
  function rememberChat(i:Instance){
    if(i.channel)return;
-   if(!i.title || i.title===i.image || i.title==="New chat")i={...i,title:i.preview || "New chat"};
    recent.current=uniqueSessions([i,...recent.current]);
    setCatalog(prev=>({...prev,sessions:uniqueSessions([i,...prev.sessions])}));
  }
@@ -121,10 +121,11 @@ function Workspace({appearance,ready,general}:{general?:Instance;appearance:Retu
    }
  }
  async function open(i:Instance,loaded=false){
+   if(!channelsEnabled && i.channel)return;
    const ticket=++selection.current;
    try{
      if(!i.channel&&!loaded)i=await api<Instance>("/instances/load",{image:i.image,cwd:i.cwd,sessionId:i.sessionId});
-     if(ticket!==selection.current)return;
+     if(ticket!==selection.current || (!channelsEnabled && i.channel))return;
      if(active)drafts.current.set(active.name,{prompt,attachments});
      const draft=drafts.current.get(i.name);
      setPrompt(draft?.prompt||"");setAttachments(draft?.attachments||[]);
@@ -132,15 +133,15 @@ function Workspace({appearance,ready,general}:{general?:Instance;appearance:Retu
    }catch(e){fail(e)}
  }
  useEffect(()=>{
-   if(general?.name)void open(general,true);
+   if(channelsEnabled && general?.name)void open(general,true);
    void list().then(page=>{
    if(!page||selection.current)return;
-   const i=page.channels[0]||page.sessions[0];
+   const i=(channelsEnabled && page.channels[0])||page.sessions[0];
    if(i)void open(i);else setDialog("chat");
  })},[]);
  const name=active?.name;
  const [tools,setTools]=useState<ReturnType<VoiceActivity["snapshot"]>>([]);
- const voice=useDictation(prompt,setPrompt,settings||!name?"":name+"-"+generation,active?.state==="running",tools,async text=>{
+ const voice=useDictation(prompt,setPrompt,settings||!name||active?.state==="stopped"?"":name+"-"+generation,name??"",active?.state==="running",tools,async text=>{
    await act("turns",{text,stt:true,interrupt:true});
  });
  const voiceReplies=useRef<Update[]>([]);
@@ -201,6 +202,12 @@ function Workspace({appearance,ready,general}:{general?:Instance;appearance:Retu
              }
              if(!e.replay && (e.type==="delta"||e.type==="assistant") && e.text)voiceReplies.current.push(e);
              batch.push(e);
+           }
+           // A replay can recover a missing title without changing the chat's position.
+           const title=!room.channel && firstUserTitle(batch);
+           if(title){
+             const key=sessionKey(room);
+             setFirstTurns(prev=>prev.has(key)?prev:new Map(prev).set(key,title));
            }
            // Promote only new messages, once per streamed response, never on history replay.
            if(!room.channel && batch.some(e=>{
@@ -305,17 +312,23 @@ function Workspace({appearance,ready,general}:{general?:Instance;appearance:Retu
  },[dialog,settings,agentWorking,name]);
  const current=active?.name||"";
  const images=[...catalog.images].sort((a,b)=>Number(ready.includes(b))-Number(ready.includes(a)));
- const rows=(items:Instance[])=>items.map(i=>{
-   if(!active||sessionKey(i)!==sessionKey(active))return i;
-   // History may already have the provider's title while the stream still has a placeholder.
-   return {...active,updatedAt:i.updatedAt,title:i.title || active.title,preview:active.preview || i.preview};
- });
+ function displayRow(i:Instance){
+   const key=sessionKey(i);
+   const live=active && sessionKey(active)===key ? active : i;
+   if(i.channel)return live;
+   // Unopened history has no transcript yet. Distinguish untitled saved sessions.
+   const fallback=!i.name && when(i.updatedAt) ? imageLabel(i.image)+" · "+when(i.updatedAt) : "New chat";
+   const title=sessionTitle(live)||sessionTitle(i)||firstTurns.get(key)||fallback;
+   return {...live,updatedAt:i.updatedAt,title,preview:chatTitle(live.preview||i.preview)};
+ }
+ const chats=catalog.sessions.map(displayRow);
+ const header=active && (chats.find(i=>sessionKey(i)===sessionKey(active))||displayRow(active));
  return <div className="shell">
    {settings?<Settings initialTab={settings} appearance={appearance} live={live} onClose={()=>setSettings("")}/>:<>
     <div className="workspace">
       <aside className="desktop-nav">
-        <ChannelList loading={listLoad==="all"} channels={rows(catalog.channels)} current={current} onOpen={open} onAdd={()=>setDialog("channel")}/>
-        <ChannelList chat loading={listLoad==="all"} paging={listLoad==="more"} failed={pageFailed} channels={rows(catalog.sessions)} current={current} onOpen={open} onAdd={()=>setDialog("chat")}
+        {channelsEnabled && <ChannelList loading={listLoad==="all"} channels={catalog.channels.map(displayRow)} current={current} onOpen={open} onAdd={()=>setDialog("channel")}/>}
+        <ChannelList chat loading={listLoad==="all"} paging={listLoad==="more"} failed={pageFailed} channels={chats} current={current} onOpen={open} onAdd={()=>setDialog("chat")}
           more={catalog.next?()=>void list(catalog.next):undefined}/>
       </aside>
       <main className="conversation">
@@ -324,7 +337,7 @@ function Workspace({appearance,ready,general}:{general?:Instance;appearance:Retu
           <span>{voice.error}</span>
           <button className="dictation-dismiss" aria-label="Dismiss voice error" onClick={voice.clearError}>×</button>
         </div>}
-        <ChannelHeader channel={active} onSettings={dictating?undefined:()=>setSettings("general")}/>
+        <ChannelHeader channel={header} onSettings={dictating?undefined:()=>setSettings("general")}/>
         {active?<>
               <div className="conversation-head">
                 <div>
@@ -460,7 +473,7 @@ function Workspace({appearance,ready,general}:{general?:Instance;appearance:Retu
       </main>
     </div>
     {dialog==="switch"&&active&&<SwitchHarnessDialog current={active.image} images={images} onCancel={()=>setDialog("")} onChanged={async image=>{await act("switch",{image})}}/>}
-    {(dialog==="channel"||dialog==="chat")&&<ChannelDialog onAgents={()=>{setDialog("");setSettings("harness")}} chat={dialog==="chat"}
+    {((channelsEnabled && dialog==="channel")||dialog==="chat")&&<ChannelDialog onAgents={()=>{setDialog("");setSettings("harness")}} chat={dialog==="chat"}
        onCancel={()=>setDialog("")} onDone={i=>{rememberChat(i);void open(i,true);void list()}}/>}
    </>}
  </div>

@@ -1,6 +1,25 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {uniqueSessions,isLiveMessage} from "./src/chat-order.ts";
+import {uniqueSessions,isLiveMessage,firstUserTitle,chatTitle} from "./src/chat-order.ts";
+
+test("channel rows and injected titles cannot displace a real chat or title",()=>{
+  const chat={image:"codex",sessionId:"1",title:"# AGENTS.md instructions f..."};
+  const channel={...chat,channel:true,title:"general",updatedAt:"2030-01-01"};
+  assert.equal(uniqueSessions([channel]).length,0);
+  assert.equal(uniqueSessions([channel,chat])[0].title,"");
+  assert.equal(uniqueSessions([chat,{...chat,title:"Release notes"}])[0].title,"Release notes");
+  assert.equal(chatTitle("Explain AGENTS.md instructions"),"Explain AGENTS.md instructions");
+});
+
+test("history titles skip injected prompts and retain the first real voice request",()=>{
+  const user=text=>({type:"user",text,replay:true});
+  assert.equal(firstUserTitle([
+    user("# AGENTS.md instructions for C:/work"),user("<environment_context>...</environment_context>"),
+    user("You have just been started. No messages are waiting."),
+    {type:"assistant",text:"Welcome"},user("[STT] 메모장 열어줘\n[Voice mode: short text]"),user("later")
+  ]),"메모장 열어줘");
+  assert.equal(firstUserTitle([user("😀".repeat(110))]),"😀".repeat(100));
+});
 
 const row=(sessionId,updatedAt,image="claude")=>({sessionId,image,updatedAt,title:sessionId});
 const ids=rows=>rows.map(i=>i.image+"/"+i.sessionId);

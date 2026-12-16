@@ -1,5 +1,6 @@
 .desktop-nav{display:flex;flex-direction:column;min-height:0;width:260px;background:var(--theme-sidebar,var(--theme-bg))}
 .desktop-nav .channel-list{width:100%;max-height:45%}
+.desktop-nav .channel-list:only-child{flex:1;max-height:none}
 .desktop-nav .channel-list+.channel-list{flex:1;max-height:none;border-top:1px solid var(--line)}
 .desktop-nav .channel-list-head{position:sticky;top:0;z-index:1;background:inherit}
 .desktop-nav .channel-list ul{overflow:auto;min-height:0}

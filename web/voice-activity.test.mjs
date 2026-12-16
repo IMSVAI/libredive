@@ -6,7 +6,7 @@ test("Claude and Codex normalized tool updates require actual shell or file deta
   const a = new VoiceActivity();
   const emit = (id,fields)=>a.update({type:"tool",id,...fields});
   for(const kind of ["execute","edit","read","search","fetch","think","other"]) {
-    for(const title of ["mcp__libredive__click","libredive.screenshot","show_message","move","scroll","drag","type_text","press_key","clipboard_read"]) {
+    for(const title of ["mcp__libredive__click","libredive.screenshot","move","scroll","drag","type_text","press_key","clipboard_read"]) {
       emit(title,{kind,title,text:title,status:"in_progress"});
       assert.deepEqual(a.snapshot(),[]);
     }

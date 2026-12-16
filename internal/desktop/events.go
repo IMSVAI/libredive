@@ -166,8 +166,15 @@ func (t *timeline) convert(ev paddock.Event) (app.Event, error) {
 	}
 	// Hide internal wake prompts in both live queue events and replay.
 	if e.Type == "user" {
+		if strings.HasPrefix(e.Text, helperMarker) {
+			return app.Event{Sequence: ev.Sequence}, nil
+		}
 		if strings.HasPrefix(e.Text, "[STT] ") {
 			e.Text = strings.TrimSuffix(e.Text, voiceReminder)
+			// Older voice prompts also included a generated instruction on the last line.
+			if i := strings.LastIndex(e.Text, "\n[Voice mode: use Libredive "); i >= 0 && strings.HasSuffix(e.Text, "Keep the final reply brief.]") {
+				e.Text = e.Text[:i]
+			}
 		}
 		if t.room.Name == generalName && (e.Text == firstWake(0) || e.Text == firstWake(0x412)) ||
 			!t.room.Channel && (e.Text == chatWake(0) || e.Text == chatWake(0x412)) {

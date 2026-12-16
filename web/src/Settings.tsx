@@ -1,3 +1,5 @@
+import {useWhisperModels} from "./useWhisperModels";
+import RolePanel from "./InterfaceSettings";
 import SpeechProvider from "./SpeechProvider";
 import UpdatePanel from "./UpdatePanel";
 import {useState,useRef,useCallback,useEffect} from "react";
@@ -10,6 +12,7 @@ export const SETTINGS_TABS = [
   ["general", "General", "fa-cog"],
   ["preferences", "Preferences", "fa-paint-brush"],
   ["harness", "AI Harness", "fa-cubes"],
+  ["interface", "Interface", "fa-desktop"],
   ["speech", "Speech", "fa-microphone"],
   ["usage", "Usage", "fa-tachometer"],
 ] as const;
@@ -45,6 +48,7 @@ export default function Settings({onClose,live,appearance,initialTab}:{initialTa
       </nav>
       <div className="settings-content">
         {topTab==="general" ? <GeneralPanel live={live}/> : topTab==="preferences" ? <PreferencesPanel appearance={appearance}/> :
+          topTab==="interface" ? <RolePanel/> :
           topTab==="speech" ? <SpeechProvider><WhisperModels /></SpeechProvider> :
           topTab==="usage" ? <UsagePanel/> : <AgentSettingsPanel/>}
       </div>
@@ -121,49 +125,13 @@ function PreferencesPanel({appearance}:{appearance:Appearance}){
   );
 }
 
-type WhisperModel = {
-  id:string; label:string; sizeBytes:number; ramBytes:number; installed:boolean;
-  downloading?:boolean; downloadedBytes?:number; error?:string;
-};
-type WhisperList = {models:WhisperModel[];active:string;recommended:string;reason?:string};
-const modelsPath = "/settings/whisper/models";
-
 function WhisperModels() {
-  const [list,setList] = useState<WhisperList>();
-  const [error,setError] = useState("");
-  const [busy,setBusy] = useState(false);
-  const [revision,refresh] = useState(0);
-  useEffect(()=>{
-    if (busy) return;
-    const controller = new AbortController();
-    let timer = 0;
-    async function load() {
-      try {
-        const response = await request(modelsPath,undefined,controller.signal);
-        const data:WhisperList = await response.json();
-        if (controller.signal.aborted) return;
-        setList(data);
-        if (data.models.some(m=>m.downloading)) timer=window.setTimeout(load,750);
-      } catch(e) {
-        if (!controller.signal.aborted) setError(errorText(e,"Unable to update Whisper models."));
-      }
-    }
-    void load();
-    return ()=>{controller.abort();clearTimeout(timer)};
-  },[revision,busy]);
-  async function change(m:WhisperModel,action:string) {
-    if (!action && !confirm("Delete "+m.label+" from this PC?")) return;
-    setBusy(true);setError("");
-    try {
-      await request(modelsPath+"/"+encodeURIComponent(m.id)+(action?"/"+action:""),undefined,undefined,action?"POST":"DELETE");
-    } catch(e) {setError(errorText(e,"Unable to update Whisper models."))}
-    finally {setBusy(false);refresh(n=>n+1)}
-  }
+  const {list,error,busy,change,retry}=useWhisperModels();
   return <>
     <h3 className="preferences-group">Voice input · Whisper</h3>
     <div className="settings-card">
       <div className="setting-copy">Choose a local model to enable the microphone. {list?.reason}</div>
-      {error && <div className="error" role="alert">{error} <button className="quiet" onClick={()=>{setError("");refresh(n=>n+1)}}>Retry</button></div>}
+      {error && <div className="error" role="alert">{error} <button className="quiet" onClick={retry}>Retry</button></div>}
       {!list && !error && <Spinner label="Loading models…" />}
       {list?.models.map(m=>{
         const percent = Math.min(100,Math.floor((m.downloadedBytes||0)*100/Math.max(1,m.sizeBytes)));
@@ -190,6 +158,7 @@ function AgentSettingsPanel() {
       <div className="settings-card">
         <AgentLoginPanel showUpdates />
       </div>
+      <RolePanel advisor/>
     </>
   );
 }

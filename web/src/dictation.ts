@@ -26,7 +26,7 @@ type Capture = {
   finish?: () => void;
 };
 
-export function useDictation(prompt: string, setPrompt: (value: string) => void, scope: string, running:boolean, tools:{kind?:string;text:string}[], onPause: (text:string)=>Promise<void>) {
+export function useDictation(prompt: string, setPrompt: (value: string) => void, scope: string, chatID:string, running:boolean, tools:{kind?:string;text:string}[], onPause: (text:string)=>Promise<void>) {
   const [available, setAvailable] = useState(false);
   const [status, setStatus] = useState<DictationStatus>("idle");
   const [level, setLevel] = useState(0);
@@ -281,8 +281,8 @@ export function useDictation(prompt: string, setPrompt: (value: string) => void,
   }, [release,stop,scope]);
   useEffect(()=>{
     const bridge=(window as Window & {chrome?:{webview?:{postMessage:(s:string)=>void}}}).chrome?.webview;
-    bridge?.postMessage(JSON.stringify({method:"voice",value:sessionStorage.token+"|"+JSON.stringify({status,running,partial:transcript,tools:status==="listening"&&running?tools:[]})}));
-  },[status,running,tools,transcript]);
+    bridge?.postMessage(JSON.stringify({method:"voice",value:sessionStorage.token+"|"+JSON.stringify({status,chatID,running,partial:transcript,tools:status==="listening"&&running?tools:[]})}));
+  },[status,chatID,running,tools,transcript]);
 
   return { available, status, level, error, heard, start, stop, clearError: () => setError("") };
 }

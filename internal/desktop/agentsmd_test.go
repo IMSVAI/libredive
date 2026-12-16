@@ -15,7 +15,7 @@ func TestGuide(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, "AGENTS.md")
-	if err = os.WriteFile(path, []byte("keep this"), 0600); err != nil {
+	if err = os.WriteFile(path, []byte(markerBegin+"\nOld top-center\n"+markerEnd+"\nkeep this"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
@@ -24,11 +24,11 @@ func TestGuide(t *testing.T) {
 		}
 	}
 	raw, err := os.ReadFile(path)
-	if err != nil || !strings.HasSuffix(string(raw), "keep this") || strings.Count(string(raw), markerBegin) != 1 || !strings.Contains(string(raw), "show_message") {
+	if err != nil || !strings.HasSuffix(string(raw), "keep this") || strings.Count(string(raw), markerBegin) != 1 || !strings.Contains(string(raw), "appear automatically") {
 		t.Fatal(string(raw), err)
 	}
-	if !strings.Contains(string(raw), "left-center, center, right-center") {
-		t.Fatal("missing middle positions")
+	if strings.Contains(string(raw), "top-center") {
+		t.Fatal("obsolete anchor guidance")
 	}
 	other := t.TempDir()
 	if err = writeGuide(other); err != nil {

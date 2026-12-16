@@ -39,6 +39,38 @@ func TestModelChoices(t *testing.T) {
 		t.Fatalf("%+v", v.Models)
 	}
 }
+func TestModelDefaults(t *testing.T) {
+	in := &installer{sys: fakeSystem{root: t.TempDir()}}
+	w := newWizard(in, options{language: "en"})
+	models := []whisper.Model{{ID: "base", SizeBytes: 20}, {ID: "tiny", SizeBytes: 10}, {ID: "large", SizeBytes: 30}}
+	for _, tc := range []struct {
+		name            string
+		installed, want int
+		label           string
+	}{
+		{"fresh", -1, 2, "Skip download"}, {"existing", 2, 0, "Keep current model"}, {"empty", -1, 0, "Skip download"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := whisper.Catalog{Recommended: "large", Models: append([]whisper.Model(nil), models...)}
+			if tc.name == "empty" {
+				c.Models = nil
+			}
+			if tc.installed >= 0 {
+				c.Models[tc.installed].Installed = true
+			}
+			choices := modelOptions(w, c)
+			if choices[0].ID != "" || choices[0].Text != tc.label {
+				t.Fatalf("%+v", choices)
+			}
+			for i, m := range choices {
+				if m.Default != (i == tc.want) {
+					t.Fatalf("%+v", choices)
+				}
+			}
+		})
+	}
+}
+
 func TestOptionalVoice(t *testing.T) {
 	for _, tc := range []struct {
 		name, id             string
@@ -74,7 +106,7 @@ func TestOptionalVoice(t *testing.T) {
 	}
 }
 
-func TestSetupModelOptInAndLanguage(t *testing.T) {
+func TestSetupModelSkipAndLanguage(t *testing.T) {
 	in := &installer{sys: fakeSystem{root: t.TempDir()}}
 	closed := false
 	s := newSetup(in, newWizard(in, options{}), func() { closed = true }, func(bool) {})
@@ -85,7 +117,7 @@ func TestSetupModelOptInAndLanguage(t *testing.T) {
 		s.show("options")
 		for i := 0; i < 40; i++ {
 			v := s.view()
-			if v.Lang != tag || len(v.Models) != 2 || v.Models[0].ID != "" || v.Models[1].ID != "tiny" {
+			if v.Lang != tag || len(v.Models) != 2 || v.Models[0].ID != "" || v.Models[1].ID != "tiny" || !v.Models[1].Default {
 				t.Fatalf("unexpected default: %+v", v)
 			}
 			if warning := downloadModel(context.Background(), store, v.Models[0].ID, in.step); warning != "" {
@@ -93,7 +125,7 @@ func TestSetupModelOptInAndLanguage(t *testing.T) {
 			}
 		}
 		if store.downloads != 0 || store.selected != "" {
-			t.Fatal("recommended model implicitly accepted")
+			t.Fatal("explicit skip changed model")
 		}
 		ctx, stop := context.WithCancel(context.Background())
 		s.w.page = pageProgress

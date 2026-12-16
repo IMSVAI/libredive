@@ -10,9 +10,9 @@ import (
 // Only the separate × button accepts input. The badge, caption, tool
 // details and chat bubbles are all click-through layered windows.
 type voiceState struct {
-	Status, Partial string
-	Running         bool
-	Tools           []struct{ Kind, Text string }
+	Status, Partial, ChatID string
+	Running                 bool
+	Tools                   []struct{ Kind, Text string }
 }
 
 func (s voiceState) presentation() (string, string) {

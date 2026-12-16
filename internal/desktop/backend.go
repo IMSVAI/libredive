@@ -33,9 +33,13 @@ func (b *Backend) RegisterAgentRoutes(m *http.ServeMux) {
 		b.Agents = agents.New(filepath.Dir(b.file))
 	}
 	b.Agents.Register(m)
+	if b.helpers != nil {
+		b.helpers.register(m)
+	}
 }
 
 type Backend struct {
+	helpers      *helpers
 	overlay      callbacks
 	closeVoice   context.CancelFunc
 	closeUpdates func()
@@ -118,6 +122,9 @@ func (b *Backend) List(ctx context.Context, cursor string, limit int) (app.Catal
 	seen := map[string]bool{}
 	var chats []app.Instance
 	for _, i := range live {
+		if strings.HasPrefix(i.Name, paddock.HelperPrefix) {
+			continue
+		}
 		r := asRoom(i)
 		if old, ok := b.room(i.Name); ok && old.SessionID == r.SessionID && old.Image == r.Image {
 			if !r.Channel {
@@ -179,14 +186,15 @@ func (b *Backend) List(ctx context.Context, cursor string, limit int) (app.Catal
 	}
 	return cat, nil
 }
-func (b *Backend) open(ctx context.Context, name, image, cwd, session string) (app.Instance, error) {
-	if err := writeGuide(cwd); err != nil {
+func (b *Backend) open(ctx context.Context, action, name, image, cwd, session string) (app.Instance, error) {
+	if err := b.mainGuide(cwd); err != nil {
 		return app.Instance{}, err
 	}
 	i, err := b.client.Open(ctx, name, image, cwd, session)
 	if err != nil {
 		return app.Instance{}, err
 	}
+	applyMainDefaults(ctx, b.client, action, &i)
 	r := asRoom(i)
 	if !r.Channel && session != "" {
 		// A replay starts a new adapter process, not a new conversation.
@@ -242,12 +250,12 @@ func (b *Backend) create(ctx context.Context, action string, q app.Request) (app
 	if err != nil {
 		return app.Instance{}, err
 	}
-	return b.open(ctx, name, q.Image, cwd, q.SessionID)
+	return b.open(ctx, action, name, q.Image, cwd, q.SessionID)
 }
 
 type object = map[string]any
 
-const voiceReminder = "\n[Voice mode: use Libredive show_message in the user's language at start, major steps, questions, and completion or failure. Keep the final reply brief.]"
+const voiceReminder = "\n[Voice mode: short text appears automatically in bubbles. Keep progress and answers brief.]"
 
 func prompt(q app.Request) ([]object, error) {
 	var parts []object
@@ -313,6 +321,9 @@ func (b *Backend) Do(ctx context.Context, name, action string, q app.Request) (a
 			r.Preview = string(text[:min(len(text), 100)])
 		}
 	case "turns/cancel":
+		if b.helpers != nil {
+			b.helpers.cancelChat(name)
+		}
 		err = b.client.Cancel(ctx, name, true)
 		if err == nil {
 			s, err = b.client.State(ctx, name)
@@ -339,7 +350,7 @@ func (b *Backend) Do(ctx context.Context, name, action string, q app.Request) (a
 		if r.State != "stopped" {
 			return r, nil
 		}
-		return b.open(ctx, name, r.Image, r.CWD, r.SessionID)
+		return b.open(ctx, action, name, r.Image, r.CWD, r.SessionID)
 	case "stop", "switch", "reset":
 		image := r.Image
 		if action == "switch" {
@@ -351,6 +362,9 @@ func (b *Backend) Do(ctx context.Context, name, action string, q app.Request) (a
 			}
 		}
 		if r.State != "stopped" {
+			if b.helpers != nil {
+				b.helpers.cancelChat(name)
+			}
 			if err = b.client.Stop(ctx, name); err != nil {
 				return r, err
 			}
@@ -360,7 +374,7 @@ func (b *Backend) Do(ctx context.Context, name, action string, q app.Request) (a
 		if action == "stop" {
 			return r, nil
 		}
-		return b.open(ctx, name, image, r.CWD, "")
+		return b.open(ctx, action, name, image, r.CWD, "")
 	default:
 		return r, fmt.Errorf("unknown action %q", action)
 	}

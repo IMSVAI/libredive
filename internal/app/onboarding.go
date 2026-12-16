@@ -35,7 +35,8 @@ func registerOnboarding(mux *http.ServeMux, b onboardingBackend) {
 		status := setupStatus{Ready: []string{}}
 		if string(value) == "done\n" {
 			status.Ready = append(status.Ready, b.ReadyAgents()...)
-			status.Completed = len(status.Ready) > 0
+			// Losing a login does not invalidate completed setup. Agents can reconnect in Settings.
+			status.Completed = true
 		}
 		json.NewEncoder(w).Encode(status)
 	})
@@ -50,22 +51,25 @@ func registerOnboarding(mux *http.ServeMux, b onboardingBackend) {
 			EnsureGeneral(context.Context, string) (Instance, error)
 		}); ok {
 			var req struct {
-				Preferred string `json:"preferred"`
+				Preferred   string `json:"preferred"`
+				SkipGeneral bool   `json:"skipGeneral"`
 			}
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&req); err != nil && err != io.EOF {
 				http.Error(w, "Invalid agent", 400)
 				return
 			}
-			if !slices.Contains(ready, req.Preferred) {
-				req.Preferred = ""
-			}
-			instance, err := creator.EnsureGeneral(r.Context(), req.Preferred)
-			if err != nil {
-				http.Error(w, err.Error(), 500)
-				return
-			}
-			if instance.Name != "" {
-				status.General = &instance
+			if !req.SkipGeneral {
+				if !slices.Contains(ready, req.Preferred) {
+					req.Preferred = ""
+				}
+				instance, err := creator.EnsureGeneral(r.Context(), req.Preferred)
+				if err != nil {
+					http.Error(w, err.Error(), 500)
+					return
+				}
+				if instance.Name != "" {
+					status.General = &instance
+				}
 			}
 		}
 		if b.StateDir() == "" || writeAppearanceValue(marker, "done") != nil {

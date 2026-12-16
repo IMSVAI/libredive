@@ -6,7 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"strings"
+	"sync"
+	"time"
 )
 
 type object = map[string]any
@@ -31,7 +34,7 @@ func tools() []object {
 		list = append(list, object{"name": name, "description": description, "inputSchema": input})
 	}
 	add("screenshot", "Capture the local desktop, fitted to 1280x720. Use returned image pixels for all pointer tools.", schema(object{"format": choices("jpeg", "png")}))
-	add("show_message", "In voice mode, take a screenshot first and pick the anchor covering the least readable content. Show one short message (up to 160 characters).", schema(object{"text": object{"type": "string", "minLength": 1, "maxLength": 160}, "position": choices("top-left", "top-center", "top-right", "left-center", "center", "right-center", "bottom-left", "bottom-center", "bottom-right")}, "text", "position"))
+
 	add("move", "Move to screenshot pixels.", pt)
 	add("click", "Click at screenshot pixels. Defaults to a single left click.", schema(object{"x": xy, "y": y, "button": button, "count": number(1, 3), "modifiers": object{"type": "array", "items": choices("ctrl", "alt", "shift", "win")}}, "x", "y"))
 	add("scroll", "Scroll by wheel notches at screenshot pixels.", schema(object{"x": xy, "y": y, "amount": number(1, 50), "direction": choices("up", "down", "left", "right")}, "x", "y", "direction"))
@@ -105,11 +108,17 @@ type request struct {
 }
 
 func Serve(in io.Reader, out io.Writer) error {
+	role := os.Getenv("LIBREDIVE_ROLE")
 	var d desktop
 	defer d.close()
 	scan := bufio.NewScanner(in)
 	scan.Buffer(nil, 24<<20)
 	enc := json.NewEncoder(out)
+	var mu sync.Mutex
+	write := func(v object) error { mu.Lock(); defer mu.Unlock(); return enc.Encode(v) }
+	stopped := make(chan struct{})
+	defer close(stopped)
+	var watch sync.Once
 	for scan.Scan() {
 		var r request
 		var result any
@@ -130,11 +139,34 @@ func Serve(in io.Reader, out io.Writer) error {
 			default:
 				p.ProtocolVersion = "2025-11-25"
 			}
-			result = object{"protocolVersion": p.ProtocolVersion, "serverInfo": object{"name": "libredive", "version": "1.0.0"}, "capabilities": object{"tools": object{}}}
+			result = object{"protocolVersion": p.ProtocolVersion, "serverInfo": object{"name": "libredive", "version": "1.0.0"}, "capabilities": object{"tools": object{"listChanged": role == "main"}}}
 		case r.Method == "ping":
 			result = object{}
 		case r.Method == "tools/list":
-			result = object{"tools": tools()}
+			if role == "main" {
+				watch.Do(func() {
+					a, i := enabledRoles()
+					go func() {
+						tick := time.NewTicker(2 * time.Second)
+						defer tick.Stop()
+						for {
+							select {
+							case <-stopped:
+								return
+							case <-tick.C:
+								x, y := enabledRoles()
+								if x != a || y != i {
+									a, i = x, y
+									if write(object{"jsonrpc": "2.0", "method": "notifications/tools/list_changed"}) != nil {
+										return
+									}
+								}
+							}
+						}
+					}()
+				})
+			}
+			result = object{"tools": RoleTools(role)}
 		case r.Method == "tools/call":
 			var p struct {
 				Name      string
@@ -148,7 +180,7 @@ func Serve(in io.Reader, out io.Writer) error {
 				p.Arguments = object{}
 			}
 			fail(-32602, "Unknown tool")
-			for _, tool := range tools() {
+			for _, tool := range RoleTools(role) {
 				if tool["name"] != p.Name {
 					continue
 				}
@@ -157,7 +189,7 @@ func Serve(in io.Reader, out io.Writer) error {
 					break
 				}
 				failure = nil
-				content, err := d.call(p.Name, p.Arguments)
+				content, err := d.invoke(p.Name, p.Arguments)
 				if err != nil {
 					content = []object{message(err.Error())}
 				}
@@ -173,7 +205,7 @@ func Serve(in io.Reader, out io.Writer) error {
 		} else {
 			response["result"] = result
 		}
-		if err := enc.Encode(response); err != nil {
+		if err := write(response); err != nil {
 			return err
 		}
 	}

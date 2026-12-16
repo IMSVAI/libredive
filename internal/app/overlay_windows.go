@@ -12,6 +12,7 @@ import (
 var overlayGDI = windows.NewLazySystemDLL("gdi32.dll")
 
 type overlay struct {
+	bubblePoll   func()
 	card         *approvalCard
 	surface      layerSurface
 	alpha        uintptr
@@ -78,6 +79,10 @@ func (o *overlay) destroy() {
 func (o *overlay) proc(hwnd, msg, wp, lp uintptr) uintptr {
 	switch msg {
 	case 0x113: // WM_TIMER
+		if o.bubblePoll != nil {
+			o.bubblePoll()
+			return 0
+		}
 		if o.iconOnly && !o.pulseStart.IsZero() {
 			o.opacity(pulseAlpha(time.Since(o.pulseStart)))
 		}
@@ -116,12 +121,18 @@ func (o *overlay) proc(hwnd, msg, wp, lp uintptr) uintptr {
 
 func (v *appView) overlays(dpi int, start string, b Backend) func() {
 	_, token, _ := strings.Cut(start, "#")
+	board := &bubbleBoard{dpi: dpi, view: v, stacks: make(map[string][]*bubble)}
 	cursor := newOverlay(dpi, nil)
 	source, ok := b.(interface{ SetCursorHandler(func(int, int, bool)) })
 	if ok && cursor.hwnd != 0 {
 		source.SetCursorHandler(func(x, y int, _ bool) {
 			v.Dispatch(func() {
 				if cursor.hwnd != 0 {
+					board.hover.agent = winPoint{int32(x), int32(y)}
+					board.hover.agentUntil = time.Now().Add(300 * time.Millisecond)
+					if board.hover.target != nil {
+						board.pollHover()
+					}
 					size := int(cursor.px(32))
 					hot := cursorHotspot(size)
 					cursor.showAt(x-hot.X, y-hot.Y, size, size)
@@ -129,12 +140,12 @@ func (v *appView) overlays(dpi int, start string, b Backend) func() {
 			})
 		})
 	}
-	board := &bubbleBoard{dpi: dpi, view: v, stacks: make(map[string][]*bubble)}
-	messages, hasMessages := b.(interface {
-		SetMessageHandler(func(string, string) bool)
+
+	replies, hasReplies := b.(interface {
+		SetInterfaceReplyHandler(func(string, string, string, bool))
 	})
-	if hasMessages {
-		messages.SetMessageHandler(board.accept)
+	if hasReplies {
+		replies.SetInterfaceReplyHandler(board.interfaceReply)
 	}
 	hidden := false
 	restore := func() {
@@ -180,7 +191,7 @@ func (v *appView) overlays(dpi int, start string, b Backend) func() {
 				restore()
 				return
 			}
-			board.state(state.Status == "listening", state.Running)
+			board.voice(state)
 			if !hidden {
 				hidden = true
 				procShowWindow.Call(v.hwnd, 0)
@@ -191,8 +202,8 @@ func (v *appView) overlays(dpi int, start string, b Backend) func() {
 		if ok {
 			source.SetCursorHandler(nil)
 		}
-		if hasMessages {
-			messages.SetMessageHandler(nil)
+		if hasReplies {
+			replies.SetInterfaceReplyHandler(nil)
 		}
 		approval.destroy()
 		board.close()

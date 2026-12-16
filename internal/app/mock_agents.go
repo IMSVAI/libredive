@@ -26,6 +26,7 @@ func (m *mock) ReadyAgents() []string {
 
 // RegisterAgentRoutes simulates actions without running installers or signing in.
 func (m *mock) RegisterAgentRoutes(mux *http.ServeMux) {
+	registerMockRoles(mux)
 	type row map[string]any
 	accounts := map[string]row{
 		"opencode":    {"installed": false, "canInstall": true, "downloadMB": 90, "noSignIn": true},

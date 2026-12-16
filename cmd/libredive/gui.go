@@ -71,5 +71,9 @@ func runGUI(args []string) error {
 	}
 	defer backend.Close()
 	backend.Agents = settings
+	c.UseRoutes(srv.Routes)
+	if err = backend.StartHelpers(srv.Routes); err != nil {
+		return err
+	}
 	return app.RunWithBackend(fs.Args(), backend)
 }

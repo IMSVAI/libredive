@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-	"unicode/utf8"
 	"unsafe"
 
 	"github.com/Microsoft/go-winio"
@@ -19,20 +18,13 @@ import (
 
 type Event struct {
 	X, Y, Width, Height    int
-	Action, Text, Position string
+	Action string
 }
 
 const prefix = `\\.\pipe\libredive-overlay-`
 
 func (e Event) Valid() bool {
 	switch e.Action {
-	case "show_message":
-		switch e.Position {
-		case "top-left", "top-center", "top-right", "left-center", "center", "right-center", "bottom-left", "bottom-center", "bottom-right":
-		default:
-			return false
-		}
-		return strings.TrimSpace(e.Text) != "" && !strings.ContainsRune(e.Text, 0) && utf8.RuneCountInString(e.Text) <= 160
 	case "click", "move", "scroll", "drag":
 		return e.X >= 0 && e.X < e.Width && e.Y >= 0 && e.Y < e.Height && e.Width <= 65535 && e.Height <= 65535
 	}

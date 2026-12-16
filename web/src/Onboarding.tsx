@@ -1,3 +1,5 @@
+import { channelsEnabled } from "./chat-order";
+import SpeechProvider from "./SpeechProvider";
 import { useEffect, useState, type ReactNode } from "react";
 import { api, errorText, type Instance } from "./api";
 import { AgentLoginPanel } from "./Settings";
@@ -7,6 +9,7 @@ type Setup = { general?:Instance; completed: boolean; ready: string[] };
 
 export default function Onboarding({ children }: { children: (ready: string[],general?:Instance) => ReactNode }) {
   const [setup, setSetup] = useState<Setup>();
+  const [speech,setSpeech]=useState(false);
   const [ready, setReady] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -30,8 +33,9 @@ export default function Onboarding({ children }: { children: (ready: string[],ge
     setBusy(true);
     setError("");
     try {
-      setSetup(await api<Setup>("/onboarding/finish", {preferred:ready}, "POST"));
+      setSetup(await api<Setup>("/onboarding/finish", {preferred:ready,skipGeneral:!channelsEnabled}, "POST"));
     } catch (failure) {
+      setSpeech(false);
       setReady("");
       setAgentRefresh(current => current + 1);
       setError(errorText(failure, "Could not finish setup"));
@@ -50,16 +54,20 @@ export default function Onboarding({ children }: { children: (ready: string[],ge
           <img src="/libredive.svg" width="40" height="40" alt="" />
           <span>libredive</span>
         </div>
-        <h1 id="onboarding-title">Install and connect agents</h1>
-        <p className="onboarding-intro">Set up at least one agent to continue. Install OpenCode to use it without signing in. For other agents, install and sign in.</p>
-        <div className="settings-card">
-          <AgentLoginPanel refresh={agentRefresh} onReady={setReady} />
-        </div>
-            <div className="onboarding-actions">
-              <button className="primary" disabled={busy || !ready} onClick={() => void finish()}>
-                {busy ? <Spinner compact label="Checking agents…" /> : "Finish setup"}
-              </button>
-            </div>
+        {speech ? <>
+          <h1 id="onboarding-title">Speech recognition</h1>
+          <p className="onboarding-intro"><strong>GPT Live Transcribe</strong> offers much better accuracy and speed than the local model. It requires an OpenAI API key.</p>
+          <SpeechProvider setup={{busy,finish,back:()=>{setReady("");setSpeech(false)}}}/>
+        </> : <>
+          <h1 id="onboarding-title">Install and connect agents</h1>
+          <p className="onboarding-intro">Set up at least one agent to continue. Install OpenCode to use it without signing in. For other agents, install and sign in.</p>
+          <div className="settings-card">
+            <AgentLoginPanel refresh={agentRefresh} onReady={setReady} />
+          </div>
+          <div className="onboarding-actions">
+            <button className="primary" disabled={busy || !ready} onClick={()=>{setError("");setSpeech(true)}}>Next</button>
+          </div>
+        </>}
         {error && <div className="error" role="alert">{error}</div>}
       </section>
     </main>

@@ -435,10 +435,14 @@ func (g *gui) showPage(page wizardPage) {
 		g.models = modelOptions(g.w, g.store.List())
 		box := uintptr(g.ctl["model"])
 		procSendMessageW.Call(box, cbResetContent, 0, 0)
-		for _, m := range g.models {
+		selected := 0
+		for i, m := range g.models {
+			if m.Default {
+				selected = i
+			}
 			procSendMessageW.Call(box, cbAddString, 0, uintptr(unsafe.Pointer(wide(m.Text))))
 		}
-		procSendMessageW.Call(box, cbSetCurSel, 0, 0)
+		procSendMessageW.Call(box, cbSetCurSel, uintptr(selected), 0)
 		enable(back, true)
 		setText(next, g.w.tr(installLabel))
 		enable(next, true)

@@ -22,6 +22,7 @@ import (
 )
 
 type desktop struct {
+	dir  string
 	c    *rfb.Client
 	last overlay.Event
 }
@@ -29,7 +30,7 @@ type desktop struct {
 // Keep one outstanding overlay position. A busy GUI must never delay VNC
 // button release or build up a queue of obsolete animation frames.
 func (d *desktop) pointer(w, h int) (func(int, int, string), func()) {
-	dir := stateDir()
+	dir := d.directory()
 	pending := make(chan overlay.Event, 1)
 	done := make(chan struct{})
 	go func() {
@@ -60,6 +61,12 @@ func (d *desktop) approach(w, h, x, y int, notify func(int, int, string)) error 
 	return d.c.Glide(fx, fy, x, y, func(px, py int) { notify(px, py, "move") })
 }
 
+func (d *desktop) directory() string {
+	if d.dir != "" {
+		return d.dir
+	}
+	return stateDir()
+}
 func stateDir() string {
 	if dir := os.Getenv("LIBREDIVE_STATE"); dir != "" {
 		return dir
@@ -80,10 +87,7 @@ func (d *desktop) connect() (*image.RGBA, error) {
 		return nil, nil
 	}
 	d.close()
-	dir := os.Getenv("LIBREDIVE_STATE")
-	if dir == "" {
-		dir = filepath.Join(os.Getenv("LOCALAPPDATA"), "libredive")
-	}
+	dir := d.directory()
 	info, err := vncserver.ReadInfo(dir)
 	if err != nil {
 		return nil, err
@@ -141,16 +145,6 @@ func point(a object, w, h int) (int, int, error) {
 	return x * w / sw, y * h / sh, nil
 }
 func (d *desktop) call(name string, a object) ([]object, error) {
-	if name == "show_message" {
-		ev := overlay.Event{Action: name, Text: a["text"].(string), Position: a["position"].(string)}
-		if !ev.Valid() {
-			return nil, errors.New("expected 1 to 160 characters and a valid anchor")
-		}
-		if !overlay.Notify(stateDir(), ev) {
-			return nil, errors.New("voice overlay is unavailable")
-		}
-		return []object{message("Displayed at " + ev.Position)}, nil
-	}
 	frame, err := d.connect()
 	if err != nil {
 		return nil, err

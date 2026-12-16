@@ -21,6 +21,7 @@ import (
 )
 
 type Client struct {
+	routes             *Routes
 	http               *http.Client
 	cwd, exe, stateDir string
 	managed            *agentinstall.Installer
@@ -142,7 +143,10 @@ func (c *Client) Open(ctx context.Context, name, image, cwd, session string) (in
 	if cwd == "" {
 		cwd = c.cwd
 	}
-	server := object{"name": "libredive", "command": c.exe, "args": []string{"mcp"}, "env": []object{{"name": "LIBREDIVE_STATE", "value": c.stateDir}}}
+	server := object{"name": "libredive", "command": c.exe, "args": []string{"mcp"}, "env": []any{object{"name": "LIBREDIVE_STATE", "value": c.stateDir}}}
+	if c.routes != nil {
+		c.routes.bind(name, server)
+	}
 	body := object{"name": name, "image": image, "cwd": cwd, "mcpServers": []object{server}}
 	env := map[string]string{}
 	argv, err := c.managed.ManagedCommand(image, env)

@@ -22,7 +22,7 @@ export async function request(path:string, body?:unknown,signal?:AbortSignal,met
     } catch {
       // The desktop API also returns plain-text errors.
     }
-    throw Error(message || response.statusText);
+    throw Object.assign(Error(message || response.statusText),{status:response.status});
   }
   return response;
 }

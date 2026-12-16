@@ -12,8 +12,11 @@ func (b *Backend) RegisterDictationRoutes(m *http.ServeMux) {
 	whisper.New(b.StateDir()).Register(ctx, m)
 }
 func (b *Backend) Close() {
+	if b.helpers != nil {
+		b.helpers.close()
+	}
 	b.SetCursorHandler(nil)
-	b.SetMessageHandler(nil)
+	b.SetInterfaceReplyHandler(nil)
 	if b.closeUpdates != nil {
 		b.closeUpdates()
 	}

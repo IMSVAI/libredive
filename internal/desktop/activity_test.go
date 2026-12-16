@@ -58,7 +58,7 @@ func TestMCPActivityNeverOverlays(t *testing.T) {
 	for _, u := range []object{
 		{"title": "mcp__libredive__screenshot", "kind": "execute"},
 		{"title": "mcp__libredive__click", "kind": "edit"},
-		{"title": "Tool: libredive/show_message", "kind": "execute"},
+		{"title": "Tool: libredive/clipboard_get", "kind": "execute"},
 		{"title": "Run", "rawInput": object{"server": "another", "tool": "run", "command": "echo hidden"}},
 		{"title": "mcp__other__write", "rawInput": object{"file_path": "a", "content": "hidden"}},
 	} {

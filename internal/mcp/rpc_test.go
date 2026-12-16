@@ -30,7 +30,7 @@ bad`
 			}
 			Error struct{ Code int }
 		}
-		if json.Unmarshal([]byte(s), &r) != nil || i == 0 && r.Result.ProtocolVersion != "2025-03-26" || i == 1 && len(r.Result.Tools) != 10 || i >= 2 && i < 4 && r.Error.Code != -32602 || i == 4 && r.Error.Code != -32700 {
+		if json.Unmarshal([]byte(s), &r) != nil || i == 0 && r.Result.ProtocolVersion != "2025-03-26" || i == 1 && len(r.Result.Tools) != 9 || i >= 2 && i < 4 && r.Error.Code != -32602 || i == 4 && r.Error.Code != -32700 {
 			t.Fatal(s)
 		}
 	}

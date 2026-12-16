@@ -72,7 +72,9 @@ func (o *overlay) prepare(w, h int) bool {
 		// GDI provides glyph coverage, not alpha. Composite white glyphs over
 		// black and compute the rounded silhouette independently of the desktop.
 		r := winRect{Left: int32(o.px(14)), Top: int32(o.px(11)), Right: int32(w) - int32(o.px(14)), Bottom: int32(h)}
-		if o.card != nil {
+		if o.bubblePoll != nil {
+			o.drawTextSize(s.dc, &winRect{Right: int32(w), Bottom: int32(h)}, 0x25, 22) // centered single line
+		} else if o.card != nil {
 			o.card.draw(s.dc, r)
 		} else {
 			o.drawText(s.dc, &r, 0x8000)

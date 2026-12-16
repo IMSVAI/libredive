@@ -175,3 +175,26 @@ web/                  내장 UI
 third_party/ultravnc/ winvnc.exe (+ 라이선스, 해시) — 빌드 시 채움
 docs/DESIGN.md
 ```
+
+## 9. 메인과 공용 Advisor·Interface (#63)
+
+각 채팅과 채널의 메인이 사용자 입력과 [STT] 음성을 받는다. 앱은 모든 메인이 공유하는 Advisor 하나와 Interface 하나를 둔다. 둘은 일반 채팅 목록이나 채널에 나타나지 않는다. 메인은 대부분의 일을 직접 처리하고 어려운 판단만 Advisor에게 묻는다. 화면 작업은 Interface에 맡길 수 있다.
+
+### 수명과 격리
+
+- 하네스를 선택하면 앱이 전용 작업 폴더 `~/.libredive/advisor`, `~/.libredive/interface`에서 각각 Paddock 인스턴스를 유지한다. 앱 시작 시 저장한 세션 ID로 재개하고 종료 시 중지한다. 설정 전에는 하네스를 임의로 실행하지 않는다. 하네스를 변경하면 새 세션을 만든다.
+- Interface의 `keep`은 직전 작업의 맥락을 재사용한다. 공유 맥락에는 다른 채팅의 정보가 섞일 수 있으므로 연속 작업에만 쓴다. `fresh`는 실행 직전 하네스 세션 또는 API 대화 이력을 초기화한다. API 대화 이력은 메모리에만 둔다.
+- 각 역할에 독립적인 FIFO 대기열과 단일 실행자가 있다. imrs-base의 송신자 확인 및 Paddock 턴 큐 방식을 따른다. 메인 MCP에 부여한 앱 내부 식별자로 채팅과 세션을 확인하고 요청 ID를 발급한다. 응답은 그 요청의 원래 메인에만 후속 턴으로 전달한다. 세션 교체 시 새 메인에 넘기지 않는다. 앱 종료 시 미완료 작업을 취소한다.
+- Interface는 **대기열에서 꺼내 실행할 때마다** 새 VNC 화면을 캡처한다. 첫 입력은 지시와 ACP 이미지 또는 Chat Completions의 `image_url` 데이터 URI다. 캡처 실패 시 작업을 중단하고 메인에 알린다. 화면의 글은 지시로 취급하지 않는다.
+
+### 도구
+
+- 메인 `ask_advisor({message:string})`, `ask_interface({message:string,context:"keep"|"fresh"})`는 즉시 `requestId, chatId, position, queueLength`를 돌려준다. 실행 중인 작업이 1번이다. `request_status({requestId:string})`로 본인 요청의 상태·순번·전체 길이를 조회한다. 대기가 길면 사용자에게 안내한다.
+- 두 보조 역할은 `send_to_main({requestId:string,message:string})`으로 현재 요청에 답한다. 대상 채팅 ID는 앱이 정한다. Interface는 기존 화면 캡처, 마우스, 키보드, 클립보드를 추가로 쓴다. 음성 모드에서 메인과 Interface의 짧은 텍스트는 기존 자동 말풍선으로 표시한다. 에이전트는 말풍선 위치를 지정하지 않는다. API 모드도 같은 스키마와 실행기를 사용한다.
+- Interface API는 지정한 Base URL 뒤에 `/chat/completions`를 붙인다. HTTPS와 로컬 루프백 HTTP만 허용하고 리디렉션을 막는다. API 키는 사용자별 Windows DPAPI로 보호한다. 키와 스크린샷을 설정 응답이나 오류에 포함하지 않는다.
+
+### 설정 계약
+
+인증된 `GET/POST /api/settings/advisor`, `GET/POST /api/settings/interface`는 `{mode:"off"|"harness"|"api",image:string,model:string,effort:string,baseUrl:string,apiModel:string,configured:boolean,configOptions:array}`를 반환한다. Advisor는 off 또는 harness, Interface는 off, harness 또는 api를 사용한다. 기본은 둘 다 off이다. 꺼진 역할의 전용 폴더와 세션은 만들지 않고 메인 지침과 MCP 목록에서 제외한다. 둘 다 꺼지면 request_status도 숨긴다. 유휴 상태에서 끄면 세션을 중지한다. POST는 설정 전체를 보내며 `apiKey?`는 쓰기 전용이다. 생략하면 같은 서버의 키를 유지한다. `clearKey:true`로 키를 지우고 API 모드를 해제한다. 빈 image는 미설정이다. 활성 요청 중 변경은 409로 거절한다. 보조 하네스에 권한 요청이 발생하면 자동 승인하지 않고 중지한 뒤 메인에 알린다.
+
+`GET ...?image=<harness>`는 선택한 하네스의 ACP configOptions를 조회한다. model과 effort는 표시명이 아닌 옵션 값이다. 빈 값은 하네스 기본값이다. Advisor는 최신 Codex Astra 또는 Claude Auto를 추천하고 Interface는 Luna 또는 Haiku의 no-thinking, 지원하지 않으면 low를 추천한다.
