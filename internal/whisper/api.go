@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"os"
-	"path/filepath"
 	"sync/atomic"
 	"time"
 
@@ -40,8 +38,7 @@ func (s *Store) Register(ctx context.Context, m *http.ServeMux) {
 			reply(w, frame{"available": p.valid(), "preparing": false})
 			return
 		}
-		_, err := os.Stat(filepath.Join(runtimeDir(), "whisper.dll"))
-		reply(w, frame{"available": err == nil && s.List().Active != "", "preparing": s.preparing()})
+		reply(w, frame{"available": runtimeAvailable() && s.List().Active != "", "preparing": s.preparing()})
 	})
 	for pattern, action := range map[string]func(string) error{
 		"POST /api/settings/whisper/models/{id}/download": func(id string) error {

@@ -1,0 +1,181 @@
+package whisper
+
+import (
+	"bufio"
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"runtime"
+	"strings"
+	"time"
+	"unsafe"
+
+	"github.com/ebitengine/purego"
+)
+
+// Prefix of whisper_full_params from whisper.cpp b5907. Windows x64 and
+// ARM64 both pass aggregates larger than 16 bytes indirectly. Allocate the
+// complete parameter block through the DLL so its private tail stays intact.
+type fullParams struct {
+	Strategy, Threads, TextContext, Offset, Duration            int32
+	Translate, NoContext, NoTimestamps, SingleSegment           bool
+	PrintSpecial, PrintProgress, PrintRealtime, PrintTimestamps bool
+	TokenTimestamps                                             bool
+	Threshold, ThresholdSum                                     float32
+	MaxLength                                                   int32
+	Split                                                       bool
+	MaxTokens                                                   int32
+	Debug                                                       bool
+	AudioContext                                                int32
+	Diarize                                                     bool
+	Suppress, Prompt                                            *byte
+	Carry                                                       bool
+	Tokens                                                      *int32
+	N                                                           int32
+	Language                                                    *byte
+}
+
+// Worker keeps one model resident for a microphone session. The GUI speaks
+// length-prefixed PCM over anonymous pipes. No audio files or TCP listener.
+func Worker(model string, input io.Reader, output io.Writer) error {
+	if unsafe.Sizeof(uintptr(0)) != 8 || unsafe.Offsetof(fullParams{}.Language) != 104 {
+		return errors.New("unsupported whisper ABI")
+	}
+	api, err := openRuntime(os.Getenv("LIBREDIVE_WHISPER_BACKEND"))
+	if err != nil {
+		return err
+	}
+	init, free, freeParams, defaults, decode, count, text := api.init, api.free, api.freeParams, api.defaults, api.decode, api.count, api.text
+	ctx := init(model)
+	if ctx == 0 {
+		return errors.New("unable to load Whisper model")
+	}
+	defer free(ctx)
+	enc := json.NewEncoder(output)
+	if err := enc.Encode("ready"); err != nil {
+		return err
+	}
+	for {
+		var n uint32
+		if err := binary.Read(input, binary.LittleEndian, &n); err != nil {
+			if err == io.EOF {
+				return nil
+			}
+			return err
+		}
+		if n == 0 || n > 16000*30*2 || n%2 != 0 {
+			return errors.New("invalid audio length")
+		}
+		pcm := make([]byte, n)
+		if _, err := io.ReadFull(input, pcm); err != nil {
+			return err
+		}
+		samples := make([]float32, n/2)
+		for i := range samples {
+			samples[i] = float32(int16(binary.LittleEndian.Uint16(pcm[i*2:]))) / 32768
+		}
+		p := defaults(0)
+		if p == nil {
+			return errors.New("missing decoder defaults")
+		}
+		p.Threads = int32(min(8, runtime.NumCPU()))
+		p.NoContext = true
+		p.NoTimestamps = true
+		p.PrintProgress = false
+		p.PrintRealtime = false
+		p.PrintTimestamps = false
+		p.Language = nil
+		rc := decode(ctx, p, &samples[0], int32(len(samples)))
+		freeParams(uintptr(unsafe.Pointer(p)))
+		if rc != 0 {
+			return fmt.Errorf("decode failed (%d)", rc)
+		}
+		var result strings.Builder
+		for i, n := int32(0), count(ctx); i < n; i++ {
+			result.WriteString(text(ctx, i))
+		}
+		if err := enc.Encode(strings.TrimSpace(result.String())); err != nil {
+			return err
+		}
+	}
+}
+
+// runtimeAPI is the part of whisper.cpp's C API the worker calls. init is
+// set per platform (openRuntime); register binds the rest from lib.
+type runtimeAPI struct {
+	init             func(string) uintptr
+	free, freeParams func(uintptr)
+	defaults         func(int32) *fullParams
+	decode           func(uintptr, *fullParams, *float32, int32) int32
+	count            func(uintptr) int32
+	text             func(uintptr, int32) string
+}
+
+func (a *runtimeAPI) register(lib uintptr) {
+	for symbol, fn := range map[string]any{"whisper_free": &a.free, "whisper_full_default_params_by_ref": &a.defaults, "whisper_free_params": &a.freeParams, "whisper_full": &a.decode, "whisper_full_n_segments": &a.count, "whisper_full_get_segment_text": &a.text} {
+		purego.RegisterLibFunc(fn, lib, symbol)
+	}
+}
+
+type worker struct {
+	cmd *exec.Cmd
+	in  io.WriteCloser
+	out *json.Decoder
+	gpu bool
+}
+
+func startWorker(ctx context.Context, model string, gpu bool) (decoder, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, exe, "whisper-worker", model)
+	prepareWorker(cmd, gpu)
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		in.Close()
+		return nil, err
+	}
+	if err = cmd.Start(); err != nil {
+		in.Close()
+		out.Close()
+		return nil, err
+	}
+	w := &worker{cmd, in, json.NewDecoder(bufio.NewReader(out)), gpu}
+	if gpu {
+		timer := time.AfterFunc(16*time.Second, func() { cmd.Process.Kill() })
+		defer timer.Stop()
+	}
+	var greeting string
+	if w.out.Decode(&greeting) != nil || greeting != "ready" {
+		w.close()
+		return nil, errors.New("could not start Whisper. Check runtime DLLs and model")
+	}
+	return w, nil
+}
+func (w *worker) close() { w.in.Close(); w.cmd.Process.Kill(); w.cmd.Wait() }
+func (w *worker) transcribe(audio []byte) (string, error) {
+	if w.gpu {
+		// Driver pipeline compilation on first use can take over 25 seconds.
+		timer := time.AfterFunc(55*time.Second, func() { w.cmd.Process.Kill() })
+		defer timer.Stop()
+	}
+	if err := binary.Write(w.in, binary.LittleEndian, uint32(len(audio))); err != nil {
+		return "", err
+	}
+	if _, err := w.in.Write(audio); err != nil {
+		return "", err
+	}
+	var t string
+	err := w.out.Decode(&t)
+	return t, err
+}

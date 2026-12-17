@@ -38,6 +38,11 @@ go build -trimpath -buildvcs=false \
 	-o "$app/Contents/MacOS/libredive" ./cmd/libredive
 # Next to libredive: the GUI's -bin default is its own directory.
 go -C third_party/paddock build -trimpath -buildvcs=false -ldflags="-s -w" -o "../../$app/Contents/MacOS/paddock" ./cmd/paddock
+# Local Whisper: whisper.cpp's macOS framework (Metal + Accelerate), arm64 only.
+framework=$(./third_party/whisper/fetch-mac.sh)
+mkdir -p "$app/Contents/Frameworks"
+cp -R "$framework" "$app/Contents/Frameworks/"
+lipo -thin arm64 "$framework/whisper" -output "$app/Contents/Frameworks/whisper.framework/Versions/A/whisper"
 
 cat > "$app/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -62,16 +67,22 @@ cat > "$app/Contents/Info.plist" <<EOF
 EOF
 printf 'APPL????' > "$app/Contents/PkgInfo"
 
+codesign --force --options runtime --timestamp=none --sign "$SIGN_IDENTITY" "$app/Contents/Frameworks/whisper.framework"
 codesign --force --options runtime --timestamp=none --identifier "$BUNDLE_ID.paddock" --sign "$SIGN_IDENTITY" "$app/Contents/MacOS/paddock"
+# An ad hoc signature has no team, so the hardened runtime's library
+# validation would refuse whisper.framework; a Developer ID build signs both
+# with one team and keeps validation on.
+library=
+[ "$SIGN_IDENTITY" != - ] || library='<key>com.apple.security.cs.disable-library-validation</key><true/>'
 # The hardened runtime blocks the microphone without this entitlement.
 cat > "$out/entitlements.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict><key>com.apple.security.device.audio-input</key><true/></dict></plist>
+<plist version="1.0"><dict><key>com.apple.security.device.audio-input</key><true/>$library</dict></plist>
 EOF
 codesign --force --options runtime --timestamp=none --identifier "$BUNDLE_ID" --entitlements "$out/entitlements.plist" --sign "$SIGN_IDENTITY" "$app"
 codesign --verify --strict "$app"
 
-(cd "$out" && shasum -a 256 Libredive.app/Contents/MacOS/libredive Libredive.app/Contents/MacOS/paddock > SHA256SUMS)
+(cd "$out" && shasum -a 256 Libredive.app/Contents/MacOS/libredive Libredive.app/Contents/MacOS/paddock Libredive.app/Contents/Frameworks/whisper.framework/Versions/A/whisper > SHA256SUMS)
 printf '{"version":"%s","commit":"%s","builtAt":%s}\n' "$version" "$commit" "$stamp" > "$out/VERSION"
 echo "Version $version: $app"

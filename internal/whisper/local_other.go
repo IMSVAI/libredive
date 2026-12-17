@@ -1,29 +1,27 @@
-//go:build !windows
+//go:build !windows && !darwin
 
 package whisper
 
 import (
-	"context"
 	"errors"
-	"io"
+	"os/exec"
 	"runtime"
 )
 
-// Local Whisper (whisper.cpp on CPU/Vulkan) is Windows-only for now. Outside
-// Windows the local provider reports itself unavailable and GPT Live
-// Transcribe (openai-realtime) is the way to dictate.
-// TODO(mac): a whisper.cpp worker with Metal.
+// Local Whisper runs on Windows (CPU/Vulkan) and macOS (Metal/CPU). Elsewhere
+// the local provider reports itself unavailable; GPT Live Transcribe works.
 var errNoLocal = errors.New("local speech recognition is not available on this platform yet")
 
-func usableVulkan() bool    { return false }
-func hasVulkanLoader() bool { return false }
+const videoMemory = "video memory"
 
-func systemSpecs() specs { return specs{cpu: runtime.NumCPU()} }
+const gpuName = "GPU"
 
-func hardware() specs { return systemSpecs() }
-
-func startWorker(context.Context, string, bool) (decoder, error) { return nil, errNoLocal }
-
-func Worker(string, io.Reader, io.Writer) error { return errNoLocal }
-
-func ProbeVulkan() error { return errNoLocal }
+func usableVulkan() bool                      { return false }
+func hasVulkanLoader() bool                   { return false }
+func systemSpecs() specs                      { return specs{cpu: runtime.NumCPU()} }
+func hardware() specs                         { return systemSpecs() }
+func runtimeDir() string                      { return "" }
+func runtimeAvailable() bool                  { return false }
+func prepareWorker(*exec.Cmd, bool)           {}
+func openRuntime(string) (*runtimeAPI, error) { return nil, errNoLocal }
+func ProbeVulkan() error                      { return errNoLocal }

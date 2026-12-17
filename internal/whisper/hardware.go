@@ -1,10 +1,6 @@
 package whisper
 
-import (
-	"fmt"
-	"os"
-	"path/filepath"
-)
+import "fmt"
 
 type specs struct {
 	ram, vram uint64
@@ -12,10 +8,6 @@ type specs struct {
 	gpu       bool
 }
 
-func runtimeDir() string {
-	exe, _ := os.Executable()
-	return filepath.Join(filepath.Dir(exe), "whisper")
-}
 func recommend(h specs) (string, string) {
 	id := "tiny"
 	switch {
@@ -29,7 +21,7 @@ func recommend(h specs) (string, string) {
 	}
 	device := "CPU"
 	if h.gpu {
-		device = "Vulkan GPU"
+		device = gpuName
 	}
-	return id, fmt.Sprintf("%.1f GiB RAM, %d logical CPUs, %.1f GiB dedicated video memory, %s inference", float64(h.ram)/gib, h.cpu, float64(h.vram)/gib, device)
+	return id, fmt.Sprintf("%.1f GiB RAM, %d logical CPUs, %.1f GiB %s, %s inference", float64(h.ram)/gib, h.cpu, float64(h.vram)/gib, videoMemory, device)
 }

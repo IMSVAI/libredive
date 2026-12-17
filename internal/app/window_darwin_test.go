@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -63,7 +64,10 @@ func webviewSelfTest() error {
   const t = setInterval(() => {
     if (!ready()) return;
     clearInterval(t);
-    window.immerseOpenExternal("https://example.com/notice?" + encodeURIComponent(document.body.innerText.match(/macOS permissions[^]*?Ask macOS|macOS has not allowed[^\n]*/)[0]));
+    // Dictation needs getUserMedia, which WebKit offers only to a secure
+    // context (127.0.0.1 counts).
+    const mic = window.isSecureContext && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia); const why = "secure=" + window.isSecureContext + ",md=" + !!navigator.mediaDevices;
+    window.immerseOpenExternal("https://example.com/notice?mic=" + mic + "&" + why + "&" + encodeURIComponent(document.body.innerText.match(/macOS permissions[^]*?Ask macOS|macOS has not allowed[^\n]*/)[0]));
   }, 100);
 })();`}
 	defer func() { testHook, testScripts = nil, nil }()
@@ -73,6 +77,12 @@ func webviewSelfTest() error {
 	select {
 	case v := <-got:
 		fmt.Fprintln(os.Stderr, "webview self-test: page sent", v)
+		// WebKit exposes navigator.mediaDevices only to an app whose
+		// Info.plist has NSMicrophoneUsageDescription (Libredive.app does), so
+		// the check applies when this test binary runs inside a bundle.
+		if strings.Contains(os.Args[0], ".app/Contents/MacOS/") && !strings.Contains(v, "?mic=true&") {
+			return fmt.Errorf("getUserMedia is unavailable in the page")
+		}
 		return nil
 	default:
 		return fmt.Errorf("no message from the page before %v", ctx.Err())
