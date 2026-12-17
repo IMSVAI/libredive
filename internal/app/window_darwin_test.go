@@ -22,6 +22,13 @@ func TestMain(m *testing.M) {
 		}
 		fmt.Fprintln(os.Stderr, "webview self-test: ok")
 	}
+	if os.Getenv("LIBREDIVE_TEST_OVERLAY") == "1" {
+		if err := overlaySelfTest(); err != nil {
+			fmt.Fprintln(os.Stderr, "overlay self-test:", err)
+			os.Exit(1)
+		}
+		fmt.Fprintln(os.Stderr, "overlay self-test: ok")
+	}
 	os.Exit(m.Run())
 }
 

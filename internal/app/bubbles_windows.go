@@ -4,7 +4,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
-	"unicode/utf8"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -34,9 +33,6 @@ type bubble struct {
 	expires             time.Time
 }
 
-func bubbleDuration(text string) time.Duration {
-	return min(20*time.Second, 5*time.Second+time.Duration(utf8.RuneCountInString(text))*100*time.Millisecond)
-}
 func (b *bubbleBoard) reply(id, text string, delta bool) {
 	if !b.enabled.Load() || b.dismissed[id] || id == "" || text == "" {
 		return

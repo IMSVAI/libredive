@@ -131,6 +131,7 @@ func registerDelegate() error {
 		}},
 		{Cmd: sel("windowWillClose:"), Fn: func(_ objc.ID, _ objc.SEL, _ objc.ID) { stopApp() }},
 		{Cmd: sel("quit:"), Fn: func(_ objc.ID, _ objc.SEL, _ objc.ID) { stopApp() }},
+		{Cmd: sel("runQueued:"), Fn: func(_ objc.ID, _ objc.SEL, _ objc.ID) { runQueued() }},
 		// window.open and target=_blank: web links go to the browser (as the
 		// shim does); nothing opens a second view.
 		{Cmd: sel("webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:"), Fn: func(_ objc.ID, _ objc.SEL, _, _, action, _ objc.ID) objc.ID {
@@ -229,7 +230,7 @@ const bridge = `(() => {
   window.chrome.webview = window.chrome.webview || { postMessage: post, addEventListener() {}, removeEventListener() {} };
 })();`
 
-func window(ctx context.Context, start string, _ Backend) error {
+func window(ctx context.Context, start string, b Backend) error {
 	if err := loadKits(); err != nil {
 		log.Printf("WebKit unavailable (%v); opening the browser", err)
 		return openElsewhere(ctx, start)
@@ -286,6 +287,9 @@ func window(ctx context.Context, start string, _ Backend) error {
 
 	u := cls("NSURL").Send(sel("URLWithString:"), nsString(start))
 	v.web.Send(sel("loadRequest:"), cls("NSURLRequest").Send(sel("requestWithURL:"), u))
+
+	// Voice overlays (cursor arrow, bubbles, listening badge): overlay_darwin.go.
+	defer v.overlays(start, b)()
 
 	v.window.Send(sel("makeKeyAndOrderFront:"), objc.ID(0))
 	v.app.Send(sel("activateIgnoringOtherApps:"), true)
@@ -363,4 +367,36 @@ func openElsewhere(ctx context.Context, start string) error {
 	case <-stop:
 	}
 	return nil
+}
+
+var (
+	queueMu sync.Mutex
+	queued  []func()
+)
+
+// dispatch runs fn on the main (AppKit) thread, from any goroutine.
+func (v *macView) dispatch(fn func()) {
+	queueMu.Lock()
+	queued = append(queued, fn)
+	queueMu.Unlock()
+	delegate.Send(sel("performSelectorOnMainThread:withObject:waitUntilDone:"), sel("runQueued:"), objc.ID(0), false)
+}
+
+func runQueued() {
+	queueMu.Lock()
+	fns := queued
+	queued = nil
+	queueMu.Unlock()
+	for _, fn := range fns {
+		fn()
+	}
+}
+
+// eval runs script in the page (main thread), ignoring its result.
+func (v *macView) eval(script string) {
+	v.dispatch(func() {
+		if current == v && v.web != 0 {
+			v.web.Send(sel("evaluateJavaScript:completionHandler:"), nsString(script), objc.ID(0))
+		}
+	})
 }

@@ -351,3 +351,9 @@ func (*Screen) SetClipboard(text string) error {
 	c.Stdin = strings.NewReader(text)
 	return c.Run()
 }
+
+// Injected reports whether a CGEvent was posted by this package, so an
+// overlay button can refuse a click the agent made.
+func Injected(event uintptr) bool {
+	return event != 0 && load() == nil && cgEventGetIntegerValueField(event, fieldUserData) == EventMarker
+}

@@ -6,10 +6,6 @@ import (
 	"unsafe"
 )
 
-type approvalPrompt struct {
-	Key, Title, Approve, Reject string
-	Options                     []struct{ OptionID, Name string }
-}
 type approvalCard struct {
 	window   *overlay
 	prompt   approvalPrompt

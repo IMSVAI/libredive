@@ -1,27 +1,9 @@
 package app
 
 import (
-	"regexp"
 	"strings"
 	"unicode"
 )
-
-var (
-	inlineMarkers = strings.NewReplacer("**", "", "`", "", "\r", "")
-	heading       = regexp.MustCompile(`(?m)^[ \t]*#{1,6}[ \t]+`)
-	inlineLink    = regexp.MustCompile(`!?\[([^\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)`)
-	bullet        = regexp.MustCompile(`(?m)^[ \t]*\*[ \t]+`)
-	emphasis      = regexp.MustCompile(`\*([^*\n]+)\*`)
-)
-
-func plainReply(raw string) string {
-	text := strings.ReplaceAll(raw, "\x00", "")
-	text = heading.ReplaceAllString(text, "")
-	text = inlineLink.ReplaceAllString(text, "$1")
-	text = bullet.ReplaceAllString(text, "• ")
-	text = inlineMarkers.Replace(text)
-	return strings.TrimSpace(emphasis.ReplaceAllString(text, "$1"))
-}
 
 // Keep the original stream separate from the measured preview. A wider
 // work area or an expired neighbour can make more of the reply visible.
