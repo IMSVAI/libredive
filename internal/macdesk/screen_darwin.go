@@ -25,7 +25,7 @@ const (
 	linesPerNotch   = 3  // Windows' default wheel step
 )
 
-// Screen is the main display. It keeps no connection: every call checks
+// Screen is the display in use (see SelectDisplay). It keeps no connection: every call checks
 // the session, so a locked Mac recovers on the next call after unlock.
 type Screen struct{ flags uint64 }
 
@@ -34,19 +34,19 @@ func Open() (*Screen, error) {
 	if err := load(); err != nil {
 		return nil, err
 	}
-	if _, err := mainDisplay(); err != nil {
+	if _, err := currentDisplay(); err != nil {
 		return nil, err
 	}
 	return &Screen{}, nil
 }
 
 func (*Screen) Err() error   { return nil }
-func (*Screen) Close() error { return nil }
+func (*Screen) Close() error { StopStream(); return nil }
 
 // Size is the main display in pixels, the space of Capture and of every
 // coordinate below.
 func (*Screen) Size() (int, int) {
-	d, err := mainDisplay()
+	d, err := currentDisplay()
 	if err != nil {
 		return 0, 0
 	}
@@ -60,6 +60,7 @@ func post(event uintptr) error {
 		return errors.New("macOS did not make the input event")
 	}
 	cgEventSetIntegerValueField(event, fieldUserData, EventMarker)
+	lastInput.Store(time.Now().UnixNano())
 	cgEventPost(hidEventTap, event)
 	cfRelease(event)
 	return nil
@@ -73,7 +74,7 @@ func ready() (display, error) {
 	if !cgPreflightPostEventAccess() {
 		return display{}, PermissionError(Accessibility)
 	}
-	return mainDisplay()
+	return currentDisplay()
 }
 
 func checkPoint(d display, x, y int) error {
@@ -357,3 +358,9 @@ func (*Screen) SetClipboard(text string) error {
 func Injected(event uintptr) bool {
 	return event != 0 && load() == nil && cgEventGetIntegerValueField(event, fieldUserData) == EventMarker
 }
+
+// The display methods the MCP tools use when the platform has more than one.
+func (*Screen) SelectDisplay(index int) error { return SelectDisplay(index) }
+func (*Screen) DisplaySummary() string        { return DisplaySummary() }
+func (*Screen) DisplayNotice() string         { return DisplayNotice() }
+func (*Screen) DisplayID() uint32             { return SelectedID() }

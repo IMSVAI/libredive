@@ -33,7 +33,12 @@ func tools() []object {
 	add := func(name, description string, input object) {
 		list = append(list, object{"name": name, "description": description, "inputSchema": input})
 	}
-	add("screenshot", "Capture the local desktop, fitted to 1280x720. Use returned image pixels for all pointer tools.", schema(object{"format": choices("jpeg", "png")}))
+	shot := object{"format": choices("jpeg", "png")}
+	if multiDisplay {
+		// Only where screens can be chosen, so other schemas stay as they were.
+		shot["display"] = number(0, 15)
+	}
+	add("screenshot", "Capture the local desktop, fitted to 1280x720. Use returned image pixels for all pointer tools."+displayHint, schema(shot))
 
 	add("move", "Move to screenshot pixels.", pt)
 	add("click", "Click at screenshot pixels. Defaults to a single left click.", schema(object{"x": xy, "y": y, "button": button, "count": number(1, 3), "modifiers": object{"type": "array", "items": choices("ctrl", "alt", "shift", "win")}}, "x", "y"))

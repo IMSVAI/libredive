@@ -206,6 +206,8 @@ func usable() error {
 // display is the main display's geometry: bounds in global points and the
 // size in pixels (twice the points on Retina).
 type display struct {
+	id     uint32
+	index  int
 	bounds cgRect
 	pw, ph int
 }
@@ -214,19 +216,7 @@ func mainDisplay() (display, error) {
 	if err := load(); err != nil {
 		return display{}, err
 	}
-	id := cgMainDisplayID()
-	d := display{bounds: cgDisplayBounds(id)}
-	if mode := cgDisplayCopyDisplayMode(id); mode != 0 {
-		d.pw, d.ph = int(cgDisplayModeGetPixelWidth(mode)), int(cgDisplayModeGetPixelHeight(mode))
-		cgDisplayModeRelease(mode)
-	}
-	if d.pw <= 0 || d.ph <= 0 {
-		d.pw, d.ph = int(d.bounds.Size.Width+0.5), int(d.bounds.Size.Height+0.5)
-	}
-	if d.pw <= 0 || d.ph <= 0 || d.bounds.Size.Width <= 0 {
-		return d, errors.New("this session has no screen")
-	}
-	return d, nil
+	return displayByID(cgMainDisplayID())
 }
 
 // point converts display pixels to global points at the pixel's centre.
@@ -243,9 +233,9 @@ func (d display) pixel(p cgPoint) (int, int) {
 		int((p.Y - d.bounds.Origin.Y) * float64(d.ph) / d.bounds.Size.Height)
 }
 
-// CursorPixels returns the cursor in a w×h picture of the main display.
+// CursorPixels returns the cursor in a w×h picture of the display in use.
 func CursorPixels(w, h int) (int, int, bool) {
-	d, err := mainDisplay()
+	d, err := currentDisplay()
 	if err != nil || w <= 0 || h <= 0 {
 		return 0, 0, false
 	}
@@ -260,10 +250,16 @@ func CursorPixels(w, h int) (int, int, bool) {
 	return x, y, x >= 0 && y >= 0 && x < w && y < h
 }
 
-// PixelsToPoints maps (x, y) in a w×h picture of the main display to
-// global points, where AppKit draws.
-func PixelsToPoints(x, y, w, h int) (int, int) {
-	d, err := mainDisplay()
+// PixelsToPoints maps (x, y) in a w×h picture of display id (0 for the
+// main display) to global points, where AppKit draws.
+func PixelsToPoints(id uint32, x, y, w, h int) (int, int) {
+	if load() != nil {
+		return x, y
+	}
+	if id == 0 {
+		id = cgMainDisplayID()
+	}
+	d, err := displayByID(id)
 	if err != nil || w <= 0 || h <= 0 {
 		return x, y
 	}

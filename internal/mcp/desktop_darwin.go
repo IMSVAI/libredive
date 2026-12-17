@@ -7,3 +7,8 @@ import "github.com/IMSVAI/libredive/internal/macdesk"
 const pasteChord = "cmd+v"
 
 func openScreen(string) (screen, error) { return macdesk.Open() }
+
+// multiDisplay adds screenshot's display argument.
+const multiDisplay = true
+
+const displayHint = " display picks a screen (0 is the main one) for this and later tools."

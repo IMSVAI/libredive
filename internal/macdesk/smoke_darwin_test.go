@@ -26,12 +26,13 @@ func TestSmoke(t *testing.T) {
 		t.Fatal(err)
 	}
 	w, h := s.Size()
-	d, _ := mainDisplay()
-	t.Logf("main display: %dx%d px, bounds %+v", w, h, d.bounds)
+	d, _ := currentDisplay()
+	t.Logf("display in use: %dx%d px, bounds %+v", w, h, d.bounds)
+	t.Logf("summary: %q", DisplaySummary())
 	locked, err := sessionState()
 	t.Logf("locked=%v err=%v", locked, err)
 	x, y, ok := CursorPixels(w, h)
-	px, py := PixelsToPoints(x, y, w, h)
+	px, py := PixelsToPoints(0, x, y, w, h)
 	t.Logf("cursor px=(%d,%d) ok=%v -> points (%d,%d)", x, y, ok, px, py)
 	if !st.ScreenRecording {
 		_, err := s.Capture(time.Second)

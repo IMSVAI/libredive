@@ -17,6 +17,9 @@ import (
 type Event struct {
 	X, Y, Width, Height int
 	Action              string
+	// Display is the macOS CGDirectDisplayID the pixels belong to; 0 is the
+	// main display. Windows always sends 0.
+	Display uint32 `json:",omitempty"`
 }
 
 const prefix = `libredive-overlay-`

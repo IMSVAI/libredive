@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"sync"
 	"time"
 	"unsafe"
@@ -66,10 +67,22 @@ func capture(timeout time.Duration) (*image.RGBA, error) {
 	if !cgPreflightScreenCaptureAccess() {
 		return nil, PermissionError(ScreenRecording)
 	}
-	d, err := mainDisplay()
+	d, err := currentDisplay()
 	if err != nil {
 		return nil, err
 	}
+	// The newest streamed frame when it is current; the first screenshot,
+	// and any while the stream starts, are taken directly.
+	if c := cacheFor(d); c != nil {
+		if img, ok := c.frame(timeout); ok {
+			return img, nil
+		}
+	}
+	return captureOnce(d, timeout)
+}
+
+// captureOnce takes one screenshot of d.
+func captureOnce(d display, timeout time.Duration) (*image.RGBA, error) {
 	sckOnce.Do(initScreenCaptureKit)
 	if captureRect == nil {
 		return captureCommand(d)
@@ -125,7 +138,8 @@ func captureCommand(d display) (*image.RGBA, error) {
 	}
 	defer os.RemoveAll(dir)
 	path := filepath.Join(dir, "screen.png")
-	if out, err := exec.Command("/usr/sbin/screencapture", "-x", "-m", "-t", "png", path).CombinedOutput(); err != nil {
+	// -D counts displays from 1, main first, as activeDisplays does.
+	if out, err := exec.Command("/usr/sbin/screencapture", "-x", "-D", strconv.Itoa(d.index+1), "-t", "png", path).CombinedOutput(); err != nil {
 		return nil, fmt.Errorf("screencapture failed: %v %s", err, out)
 	}
 	f, err := os.Open(path)

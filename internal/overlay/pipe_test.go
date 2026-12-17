@@ -17,7 +17,7 @@ func TestAgentEvents(t *testing.T) {
 		t.Fatal("invalid event accepted")
 	}
 	for _, kind := range []string{"click", "move", "drag", "scroll"} {
-		want := Event{3, 4, 10, 12, kind}
+		want := Event{X: 3, Y: 4, Width: 10, Height: 12, Action: kind}
 		if !Notify(dir, want) {
 			t.Fatal("lost", kind)
 		}

@@ -37,6 +37,22 @@ type screen interface {
 	Close() error
 }
 
+// displays is offered by a screen with more than one display (macOS):
+// screenshot can switch displays, and replies report a lost one.
+type displays interface {
+	SelectDisplay(index int) error
+	DisplaySummary() string
+	DisplayNotice() string
+	DisplayID() uint32
+}
+
+func displayOf(c screen) uint32 {
+	if s, ok := c.(displays); ok {
+		return s.DisplayID()
+	}
+	return 0
+}
+
 type desktop struct {
 	dir  string
 	c    screen
@@ -47,6 +63,7 @@ type desktop struct {
 // button release or build up a queue of obsolete animation frames.
 func (d *desktop) pointer(w, h int) (func(int, int, string), func()) {
 	dir := d.directory()
+	display := displayOf(d.c)
 	pending := make(chan overlay.Event, 1)
 	done := make(chan struct{})
 	go func() {
@@ -56,7 +73,7 @@ func (d *desktop) pointer(w, h int) (func(int, int, string), func()) {
 		}
 	}()
 	return func(x, y int, action string) {
-		d.last = overlay.Event{X: x, Y: y, Width: w, Height: h, Action: action}
+		d.last = overlay.Event{X: x, Y: y, Width: w, Height: h, Action: action, Display: display}
 		select {
 		case <-pending:
 		default:
@@ -67,7 +84,7 @@ func (d *desktop) pointer(w, h int) (func(int, int, string), func()) {
 
 func (d *desktop) approach(w, h, x, y int, notify func(int, int, string)) error {
 	fx, fy := d.last.X, d.last.Y
-	if d.last.Width != w || d.last.Height != h {
+	if d.last.Width != w || d.last.Height != h || d.last.Display != displayOf(d.c) {
 		var ok bool
 		fx, fy, ok = overlay.Pointer(w, h)
 		if !ok {
@@ -159,6 +176,28 @@ func (d *desktop) call(name string, a object) ([]object, error) {
 		return nil, err
 	}
 	c := d.c
+	out, err := d.run(c, frame, name, a)
+	if s, ok := c.(displays); ok && err == nil {
+		// Say so when the chosen display went away and another took its place.
+		if notice := s.DisplayNotice(); notice != "" {
+			out = append([]object{message(notice)}, out...)
+		}
+	}
+	return out, err
+}
+
+func (d *desktop) run(c screen, frame *image.RGBA, name string, a object) ([]object, error) {
+	var err error
+	if n, ok := a["display"].(float64); ok && name == "screenshot" {
+		s, ok := c.(displays)
+		if !ok {
+			return nil, errors.New("this computer offers one display")
+		}
+		if err = s.SelectDisplay(int(n)); err != nil {
+			return nil, err
+		}
+		frame = nil // the connect frame may show another display
+	}
 	w, h := c.Size()
 	button := byte(rfb.ButtonLeft)
 	switch a["button"] {
@@ -177,7 +216,13 @@ func (d *desktop) call(name string, a object) ([]object, error) {
 			}
 		}
 		format, _ := a["format"].(string)
-		return screenshot(frame, format)
+		out, err := screenshot(frame, format)
+		if s, ok := c.(displays); ok && err == nil {
+			if summary := s.DisplaySummary(); summary != "" {
+				out[0]["text"] = out[0]["text"].(string) + " " + summary
+			}
+		}
+		return out, err
 	case "click", "move", "scroll":
 		x, y, e := point(a, w, h)
 		if e != nil {

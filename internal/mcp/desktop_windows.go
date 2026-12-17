@@ -21,3 +21,8 @@ func openScreen(dir string) (screen, error) {
 	}
 	return rfb.Dial(info.Addr, info.Password, timeout)
 }
+
+// multiDisplay adds screenshot's display argument.
+const multiDisplay = false
+
+const displayHint = ""
