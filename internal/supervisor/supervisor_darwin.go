@@ -5,10 +5,14 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -23,13 +27,20 @@ import (
 // mcp` it starts, are attributed to Libredive.app for TCC (Screen Recording,
 // Accessibility, Input Monitoring). Starting it through launchd or open(1)
 // would make it a separate responsible process.
+//
+// paddock runs under a guard (`libredive paddock-guard`, see Guard) that
+// holds the read end of a pipe whose write end only this process has. When
+// the app ends in any way, crash and SIGKILL included, the kernel closes it
+// and the guard stops paddock and its agents. macOS has no parent-death
+// signal to do this.
 type Supervisor struct {
 	Routes   *paddock.Routes
 	Endpoint string
 	lock     *os.File
-	daemon   *exec.Cmd
+	daemon   *exec.Cmd // the guard; paddock is its child, in its process group
 	exited   chan struct{}
 	socket   string
+	lifeline *os.File
 }
 
 func Start(ctx context.Context, bin, state string) (*Supervisor, error) {
@@ -62,11 +73,24 @@ func Start(ctx context.Context, bin, state string) (*Supervisor, error) {
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(filepath.Join(bin, "paddock"), "daemon", "--host", s.Endpoint, "--state", filepath.Join(state, "paddock-managed.json"))
+	self, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	removeStaleSockets(dir)
+	r, w, err := os.Pipe()
+	if err != nil {
+		return nil, err
+	}
+	s.lifeline = w
+	cmd := exec.Command(self, "paddock-guard", filepath.Join(bin, "paddock"), "daemon", "--host", s.Endpoint, "--state", filepath.Join(state, "paddock-managed.json"))
 	cmd.Dir = bin
-	// Its own process group, so Close stops the agents it started as well.
+	cmd.ExtraFiles = []*os.File{r} // fd 3 in the guard
+	// Its own process group, so stopping it stops the agents paddock started.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if err = cmd.Start(); err != nil {
+	err = cmd.Start()
+	r.Close()
+	if err != nil {
 		return nil, fmt.Errorf("start paddock: %w", err)
 	}
 	s.daemon, s.exited = cmd, make(chan struct{})
@@ -91,17 +115,18 @@ func Start(ctx context.Context, bin, state string) (*Supervisor, error) {
 	}
 }
 
-// Close stops paddock's process group: SIGTERM, then SIGKILL after 5s.
-// TODO(mac): a crashed app leaves paddock running; macOS has no
-// parent-death signal, so the daemon should also watch its parent.
+// Close stops paddock: closing the lifeline makes the guard stop it
+// (stopPaddock); the group is killed here too if the guard does not finish.
 func (s *Supervisor) Close() {
+	if s.lifeline != nil {
+		s.lifeline.Close()
+		s.lifeline = nil
+	}
 	if s.daemon != nil {
-		pgid := s.daemon.Process.Pid
-		_ = syscall.Kill(-pgid, syscall.SIGTERM)
 		select {
 		case <-s.exited:
-		case <-time.After(5 * time.Second):
-			_ = syscall.Kill(-pgid, syscall.SIGKILL)
+		case <-time.After(12 * time.Second):
+			_ = syscall.Kill(-s.daemon.Process.Pid, syscall.SIGKILL)
 			<-s.exited
 		}
 		s.daemon = nil
@@ -114,4 +139,87 @@ func (s *Supervisor) Close() {
 		s.lock.Close()
 		s.lock = nil
 	}
+}
+
+// removeStaleSockets deletes paddock sockets that nothing listens on, left
+// by an earlier run that could not clean up. A live one (another account
+// state directory's app) answers and is kept.
+func removeStaleSockets(dir string) {
+	stale, _ := filepath.Glob(filepath.Join(dir, "paddock-*.sock"))
+	for _, path := range stale {
+		if c, err := net.DialTimeout("unix", path, 200*time.Millisecond); err == nil {
+			c.Close()
+			continue
+		}
+		_ = os.Remove(path)
+	}
+}
+
+// Guard is `libredive paddock-guard PADDOCK ARGS...`: it runs paddock in its
+// own process group and stops that group when fd 3 (the app's lifeline)
+// reaches EOF, which happens when the app exits for any reason. It returns
+// when paddock exits.
+func Guard(args []string) error {
+	if len(args) == 0 {
+		return errors.New("usage: paddock-guard PADDOCK [ARGS...]")
+	}
+	lifeline := os.NewFile(3, "lifeline")
+	if lifeline == nil {
+		return errors.New("no lifeline")
+	}
+	syscall.CloseOnExec(3) // paddock and its agents do not inherit it
+	cmd := exec.Command(args[0], args[1:]...)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	exited := make(chan struct{})
+	var err error
+	go func() { err = cmd.Wait(); close(exited) }()
+	appGone := make(chan struct{})
+	go func() {
+		_, _ = io.Copy(io.Discard, lifeline) // returns at EOF: the app is gone
+		close(appGone)
+	}()
+	select {
+	case <-exited:
+		return err
+	case <-appGone:
+	}
+	stopPaddock(cmd.Process.Pid, exited)
+	return err
+}
+
+// stopPaddock ends paddock the way it cleans up: SIGINT makes the daemon
+// stop every instance (each agent runs in its own process group) and exit;
+// SIGTERM would leave the agents behind. After 10 s the agents' groups and
+// this whole group are killed.
+func stopPaddock(pid int, exited <-chan struct{}) {
+	signal.Ignore(syscall.SIGINT, syscall.SIGTERM)
+	agents := childGroups(pid)
+	_ = syscall.Kill(pid, syscall.SIGINT)
+	select {
+	case <-exited:
+	case <-time.After(10 * time.Second):
+		for _, g := range append(agents, childGroups(pid)...) {
+			_ = syscall.Kill(-g, syscall.SIGKILL)
+		}
+	}
+	_ = syscall.Kill(-syscall.Getpgrp(), syscall.SIGKILL)
+}
+
+// childGroups is the process groups of pid's children other than our own.
+func childGroups(pid int) []int {
+	out, _ := exec.Command("/usr/bin/pgrep", "-P", strconv.Itoa(pid)).Output()
+	var groups []int
+	for _, f := range strings.Fields(string(out)) {
+		child, err := strconv.Atoi(f)
+		if err != nil {
+			continue
+		}
+		if g, err := syscall.Getpgid(child); err == nil && g != syscall.Getpgrp() {
+			groups = append(groups, g)
+		}
+	}
+	return groups
 }

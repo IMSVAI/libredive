@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/IMSVAI/libredive/internal/mcp"
+	"github.com/IMSVAI/libredive/internal/supervisor"
 	"github.com/IMSVAI/libredive/internal/whisper"
 )
 
@@ -23,6 +24,8 @@ func main() {
 			os.Exit(2)
 		}
 		err = whisper.Worker(args[0], os.Stdin, os.Stdout)
+	case "paddock-guard":
+		err = supervisor.Guard(args)
 	case "mcp":
 		err = mcp.Serve(os.Stdin, os.Stdout)
 	case "gui":
