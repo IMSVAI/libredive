@@ -29,11 +29,21 @@ func TestMain(m *testing.M) {
 		}
 		fmt.Fprintln(os.Stderr, "overlay self-test: ok")
 	}
+	if os.Getenv("LIBREDIVE_TEST_PERMHELPER") == "1" {
+		// On the main thread, invisible: the window, its icon view and the
+		// layout calls AppKit checks at run time.
+		panelsHidden = true
+		for _, kind := range []string{"accessibility", "screen-recording"} {
+			showPermissionHelper(kind)
+		}
+		hidePermissionHelper()
+		fmt.Fprintln(os.Stderr, "permission helper self-test: ok")
+	}
 	os.Exit(m.Run())
 }
 
 // webviewSelfTest loads the real UI (web/dist, demo backend) in the window
-// and waits for the page, once it shows the permission card or notice, to reach Go
+// and waits for the page, once it shows the Permissions setup step or the notice, to reach Go
 // through the WebView2 bridge and the shared shim (window.immerseOpenExternal).
 func webviewSelfTest() error {
 	l, err := net.Listen("tcp4", "127.0.0.1:0")

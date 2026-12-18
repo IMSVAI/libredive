@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/IMSVAI/libredive/internal/desktop"
 	"github.com/IMSVAI/libredive/internal/mcp"
 	"github.com/IMSVAI/libredive/internal/supervisor"
 	"github.com/IMSVAI/libredive/internal/whisper"
@@ -24,6 +25,8 @@ func main() {
 			os.Exit(2)
 		}
 		err = whisper.Worker(args[0], os.Stdin, os.Stdout)
+	case "permissions":
+		err = desktop.PrintPermissions(os.Stdout)
 	case "paddock-guard":
 		err = supervisor.Guard(args)
 	case "mcp":

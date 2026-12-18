@@ -244,6 +244,7 @@ func window(ctx context.Context, start string, b Backend) error {
 			openInBrowser(away)
 		}
 	}
+	v.addPermissionHelper()
 	if testHook != nil {
 		testHook(v.bindings)
 	}
