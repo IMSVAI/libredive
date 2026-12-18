@@ -76,15 +76,17 @@ func webviewSelfTest() error {
 		}
 	}
 	testScripts = []string{`(() => {
-  // Onboarding (first run) shows the permission card, the workspace the notice.
-  const ready = () => document.body && /Open System Settings|macOS has not allowed Libredive/.test(document.body.innerText);
+  // Onboarding (first run) lists a Permissions step on a Mac; the workspace
+  // shows the notice.
+  const steps = () => { const p = document.querySelector(".onboarding-progress"); return p ? p.innerText.replace(/\s+/g, " ").trim() : ""; };
+  const ready = () => document.body && (/Permissions/.test(steps()) || /macOS has not allowed Libredive/.test(document.body.innerText));
   const t = setInterval(() => {
     if (!ready()) return;
     clearInterval(t);
     // Dictation needs getUserMedia, which WebKit offers only to a secure
     // context (127.0.0.1 counts).
     const mic = window.isSecureContext && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia); const why = "secure=" + window.isSecureContext + ",md=" + !!navigator.mediaDevices;
-    window.immerseOpenExternal("https://example.com/notice?mic=" + mic + "&" + why + "&" + encodeURIComponent(document.body.innerText.match(/macOS permissions[^]*?Ask macOS|macOS has not allowed[^\n]*/)[0]));
+    window.immerseOpenExternal("https://example.com/notice?mic=" + mic + "&card=" + /macOS permissions/.test(document.body.innerText) + "&" + why + "&" + encodeURIComponent(steps() || document.body.innerText.match(/macOS has not allowed[^\n]*/)[0]));
   }, 100);
 })();`}
 	defer func() { testHook, testScripts = nil, nil }()
@@ -97,6 +99,10 @@ func webviewSelfTest() error {
 		// WebKit exposes navigator.mediaDevices only to an app whose
 		// Info.plist has NSMicrophoneUsageDescription (Libredive.app does), so
 		// the check applies when this test binary runs inside a bundle.
+		// The agents page comes first; the permissions card has its own page.
+		if strings.Contains(v, "&card=true&") && strings.Contains(v, "Permissions") {
+			return fmt.Errorf("the permissions card is on the agents page")
+		}
 		if strings.Contains(os.Args[0], ".app/Contents/MacOS/") && !strings.Contains(v, "?mic=true&") {
 			return fmt.Errorf("getUserMedia is unavailable in the page")
 		}
