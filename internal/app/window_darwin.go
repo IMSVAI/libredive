@@ -95,6 +95,7 @@ type macView struct {
 	app, window, web objc.ID
 	start            string
 	bindings         map[string]func(string)
+	rec              recovery // recovery_darwin.go
 }
 
 var (
@@ -112,7 +113,7 @@ var (
 // delegate, the page's script message handler and its UI delegate.
 func registerDelegate() error {
 	var protocols []*objc.Protocol
-	for _, name := range []string{"NSApplicationDelegate", "NSWindowDelegate", "WKScriptMessageHandler", "WKUIDelegate"} {
+	for _, name := range []string{"NSApplicationDelegate", "NSWindowDelegate", "WKScriptMessageHandler", "WKUIDelegate", "WKNavigationDelegate"} {
 		if p := objc.GetProtocol(name); p != nil {
 			protocols = append(protocols, p)
 		}
@@ -131,6 +132,28 @@ func registerDelegate() error {
 		}},
 		{Cmd: sel("windowWillClose:"), Fn: func(_ objc.ID, _ objc.SEL, _ objc.ID) { stopApp() }},
 		{Cmd: sel("quit:"), Fn: func(_ objc.ID, _ objc.SEL, _ objc.ID) { stopApp() }},
+		// Window › Open Libredive in Browser, and page recovery
+		// (recovery_darwin.go).
+		{Cmd: sel("openInBrowser:"), Fn: func(_ objc.ID, _ objc.SEL, _ objc.ID) {
+			if current != nil {
+				openInBrowser(current.start)
+			}
+		}},
+		{Cmd: sel("webView:didFinishNavigation:"), Fn: func(_ objc.ID, _ objc.SEL, _, _ objc.ID) {
+			if current != nil {
+				current.pageFinished()
+			}
+		}},
+		{Cmd: sel("webView:didFailNavigation:withError:"), Fn: func(_ objc.ID, _ objc.SEL, _, _, err objc.ID) {
+			if current != nil {
+				current.navigationError(err)
+			}
+		}},
+		{Cmd: sel("webView:didFailProvisionalNavigation:withError:"), Fn: func(_ objc.ID, _ objc.SEL, _, _, err objc.ID) {
+			if current != nil {
+				current.navigationError(err)
+			}
+		}},
 		{Cmd: sel("runQueued:"), Fn: func(_ objc.ID, _ objc.SEL, _ objc.ID) { runQueued() }},
 		// window.open and target=_blank: web links go to the browser (as the
 		// shim does); nothing opens a second view.
@@ -283,11 +306,12 @@ func window(ctx context.Context, start string, b Backend) error {
 	v.web = sendFrame(cls("WKWebView").Send(sel("alloc")), sel("initWithFrame:configuration:"), nsRect{Size: frame.Size}, config)
 	defer v.web.Send(sel("release"))
 	v.web.Send(sel("setUIDelegate:"), delegate)
+	v.web.Send(sel("setNavigationDelegate:"), delegate)
 	v.web.Send(sel("setAutoresizingMask:"), uint(2|16)) // width and height sizable
 	v.window.Send(sel("setContentView:"), v.web)
 
-	u := cls("NSURL").Send(sel("URLWithString:"), nsString(start))
-	v.web.Send(sel("loadRequest:"), cls("NSURLRequest").Send(sel("requestWithURL:"), u))
+	v.installRecovery()
+	v.loadLocal(start)
 
 	// Voice overlays (cursor arrow, bubbles, listening badge): overlay_darwin.go.
 	defer v.overlays(start, b)()
@@ -348,7 +372,9 @@ func mainMenu() objc.ID {
 	bar.Send(sel("addItem:"), submenu(title, item("Hide "+title, "hide:", "h"), separator(), item("Quit "+title, "terminate:", "q")))
 	bar.Send(sel("addItem:"), submenu("Edit", item("Undo", "undo:", "z"), redo, separator(),
 		item("Cut", "cut:", "x"), item("Copy", "copy:", "c"), item("Paste", "paste:", "v"), item("Select All", "selectAll:", "a")))
-	bar.Send(sel("addItem:"), submenu("Window", item("Minimize", "performMiniaturize:", "m"), item("Close", "performClose:", "w")))
+	browser := item("Open "+title+" in Browser", "openInBrowser:", "b")
+	browser.Send(sel("setKeyEquivalentModifierMask:"), uint(1<<19|1<<20)) // option+command
+	bar.Send(sel("addItem:"), submenu("Window", item("Minimize", "performMiniaturize:", "m"), item("Close", "performClose:", "w"), separator(), browser))
 	return bar
 }
 

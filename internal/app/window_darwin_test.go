@@ -31,6 +31,13 @@ func TestMain(m *testing.M) {
 		}
 		fmt.Fprintln(os.Stderr, "overlay self-test: ok")
 	}
+	if os.Getenv("LIBREDIVE_TEST_RECOVERY") == "1" {
+		if err := recoverySelfTest(); err != nil {
+			fmt.Fprintln(os.Stderr, "recovery self-test:", err)
+			os.Exit(1)
+		}
+		fmt.Fprintln(os.Stderr, "recovery self-test: ok")
+	}
 	if os.Getenv("LIBREDIVE_TEST_APPROVALKEYS") == "1" {
 		if err := approvalKeysSelfTest(); err != nil {
 			fmt.Fprintln(os.Stderr, "approval keys self-test:", err)
@@ -197,6 +204,87 @@ func approvalKeysSelfTest() error {
 	c.show(approvalPrompt{Key: "k3", Title: "Continue?", Reject: "reject"})
 	if len(c.keys) != 1 || goString(c.hint.Send(sel("stringValue"))) != "Esc 취소" {
 		return fmt.Errorf("reject-only card: %d keys", len(c.keys))
+	}
+	return nil
+}
+
+// recoverySelfTest opens the window on three pages (short readiness
+// deadlines instead of 12 s): the real UI mounts and reports ready, so no
+// prompt; a page that never mounts and an address nothing listens on are
+// each retried once and then offer the browser (the prompt is recorded,
+// not shown).
+func recoverySelfTest() error {
+	readyTimeout = time.Second
+	defer func() {
+		readyTimeout = 12 * time.Second
+		recoveryPrompt = func(text string) bool { return alert(text, true) }
+	}()
+	// Window › Open Libredive in Browser (⌥⌘B) reaches the app delegate.
+	if err := loadKits(); err != nil {
+		return err
+	}
+	windowMenu := mainMenu().Send(sel("itemWithTitle:"), nsString("Window")).Send(sel("submenu"))
+	browser := windowMenu.Send(sel("itemWithTitle:"), nsString("Open Libredive in Browser"))
+	if browser == 0 || goString(browser.Send(sel("keyEquivalent"))) != "b" ||
+		objc.Send[uint](browser, sel("keyEquivalentModifierMask")) != 1<<19|1<<20 ||
+		!objc.Send[bool](delegate, sel("respondsToSelector:"), sel("openInBrowser:")) {
+		return fmt.Errorf("no Window › Open Libredive in Browser (⌥⌘B)")
+	}
+	run := func(start string, wait time.Duration) (prompts int, err error) {
+		ctx, cancel := context.WithTimeout(context.Background(), wait)
+		defer cancel()
+		recoveryPrompt = func(string) bool { prompts++; cancel(); return false }
+		err = window(ctx, start, nil)
+		return
+	}
+	serve := func(h http.Handler) (string, func(), error) {
+		l, err := net.Listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			return "", nil, err
+		}
+		srv := http.Server{Handler: h}
+		go srv.Serve(l)
+		return l.Addr().String(), func() { srv.Close() }, nil
+	}
+	// An address nothing listens on any more.
+	host, stop, err := serve(http.NotFoundHandler())
+	if err != nil {
+		return err
+	}
+	stop()
+	// The real UI mounts and reports ready: no prompt.
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	real := l.Addr().String()
+	srv := http.Server{Handler: handler(real, "selftest", newMock())}
+	go srv.Serve(l)
+	// Two 5 s deadlines fit in 12 s: a page that did not report ready
+	// would have prompted.
+	readyTimeout = 5 * time.Second
+	n, err := run("http://"+real+"/#selftest", 12*time.Second)
+	readyTimeout = time.Second
+	srv.Close()
+	if err != nil || n != 0 {
+		return fmt.Errorf("the real page: %d prompts, %v", n, err)
+	}
+	// A page that never mounts: two deadlines, then one prompt.
+	blank, stopBlank, err := serve(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("<!doctype html><title>blank</title><body></body>"))
+	}))
+	if err != nil {
+		return err
+	}
+	n, err = run("http://"+blank+"/", 10*time.Second)
+	stopBlank()
+	if err != nil || n != 1 {
+		return fmt.Errorf("a page that never mounts: %d prompts, %v", n, err)
+	}
+	// Nothing listening: the load fails, is retried, then one prompt.
+	n, err = run("http://"+host+"/", 10*time.Second)
+	if err != nil || n != 1 {
+		return fmt.Errorf("an unreachable page: %d prompts, %v", n, err)
 	}
 	return nil
 }
