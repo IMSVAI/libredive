@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"github.com/ebitengine/purego/objc"
 	"image"
 	"net"
 	"net/http"
@@ -29,6 +30,13 @@ func TestMain(m *testing.M) {
 			os.Exit(1)
 		}
 		fmt.Fprintln(os.Stderr, "overlay self-test: ok")
+	}
+	if os.Getenv("LIBREDIVE_TEST_APPROVALKEYS") == "1" {
+		if err := approvalKeysSelfTest(); err != nil {
+			fmt.Fprintln(os.Stderr, "approval keys self-test:", err)
+			os.Exit(1)
+		}
+		fmt.Fprintln(os.Stderr, "approval keys self-test: ok")
 	}
 	if os.Getenv("LIBREDIVE_TEST_IMAGEPANEL") == "1" {
 		if err := imagePanelSelfTest(); err != nil {
@@ -139,6 +147,56 @@ func imagePanelSelfTest() error {
 		if got != (nsRect{Size: nsSize{size, size}}) {
 			return fmt.Errorf("%v-point panel: image view %+v", size, got)
 		}
+	}
+	return nil
+}
+
+// approvalKeysSelfTest (main thread, invisible, no key presses) shows an
+// approval card and checks that Tab and Esc are registered as global hot
+// keys with the hint line, that each answers with Windows' option (Tab the
+// approve one, Esc the reject one), and that hiding the card frees them.
+func approvalKeysSelfTest() error {
+	if err := initPanels(); err != nil {
+		return err
+	}
+	panelsHidden = true
+	var got []string
+	c := newMacApproval(func(key, option string) { got = append(got, key+"="+option) })
+	defer c.destroy()
+	prompt := approvalPrompt{Key: "k1", Title: "Allow the tool?", Approve: "allow", Reject: "reject"}
+	prompt.Options = append(prompt.Options, struct{ OptionID, Name string }{"allow", "Allow"}, struct{ OptionID, Name string }{"reject", "Reject"})
+	for _, key := range []string{"Tab", "Esc"} {
+		c.show(prompt)
+		if len(c.keys) != 2 || goString(c.hint.Send(sel("stringValue"))) != "Tab 승인 · Esc 취소" || objc.Send[bool](c.hint, sel("isHidden")) {
+			return fmt.Errorf("card shows %d hot keys, hint %q", len(c.keys), goString(c.hint.Send(sel("stringValue"))))
+		}
+		hotMu.Lock()
+		var press func()
+		for id, fn := range hotFuncs {
+			if (key == "Tab" && id == hotNext-1) || (key == "Esc" && id == hotNext) {
+				press = fn
+			}
+		}
+		hotMu.Unlock()
+		if press == nil {
+			return fmt.Errorf("no %s handler", key)
+		}
+		press()
+		hotMu.Lock()
+		left := len(hotFuncs)
+		hotMu.Unlock()
+		if left != 0 || len(c.keys) != 0 {
+			return fmt.Errorf("%s left %d hot keys registered", key, left)
+		}
+		prompt.Key += "x" // a new request each round
+	}
+	if len(got) != 2 || got[0] != "k1=allow" || got[1] != "k1x=reject" {
+		return fmt.Errorf("answers %v", got)
+	}
+	// Without an approve option there is no Tab.
+	c.show(approvalPrompt{Key: "k3", Title: "Continue?", Reject: "reject"})
+	if len(c.keys) != 1 || goString(c.hint.Send(sel("stringValue"))) != "Esc 취소" {
+		return fmt.Errorf("reject-only card: %d keys", len(c.keys))
 	}
 	return nil
 }

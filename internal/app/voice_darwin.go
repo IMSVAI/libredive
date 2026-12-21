@@ -5,6 +5,8 @@ import (
 	"image/png"
 	"strings"
 	"time"
+
+	"github.com/ebitengine/purego/objc"
 )
 
 // macVoice is the voice-mode badge: the diver icon, a caption with a ×
@@ -126,13 +128,26 @@ type macApproval struct {
 	prompt approvalPrompt
 	rows   []*panel
 	answer func(key, option string)
+	// Tab approves and Esc rejects while the card is up, as on Windows
+	// (global hot keys; see hotkey_darwin.go), with a hint line.
+	keys []func()
+	hint objc.ID
 }
 
 func newMacApproval(answer func(string, string)) *macApproval {
-	return &macApproval{p: newPanel(true), answer: answer}
+	c := &macApproval{p: newPanel(true), answer: answer}
+	c.hint = c.p.addLabel(c.p.box, 13)
+	c.hint.Send(sel("setAlignment:"), 1) // centre
+	c.hint.Send(sel("setHidden:"), true)
+	return c
 }
 
 func (c *macApproval) hide() {
+	for _, unregister := range c.keys {
+		unregister()
+	}
+	c.keys = nil
+	c.hint.Send(sel("setHidden:"), true)
 	c.prompt = approvalPrompt{}
 	c.p.clearButtons()
 	for _, r := range c.rows {
@@ -159,11 +174,28 @@ func (c *macApproval) show(p approvalPrompt) {
 	}
 	c.hide()
 	c.prompt = p
-	const width, rowH, rowGap = 440.0, 36.0, 8.0
+	const width, rowH, rowGap, hintH = 440.0, 36.0, 8.0, 22.0
 	c.p.setText(strings.TrimSpace(p.Title))
 	_, th := c.p.measure(width)
 	n := float64(len(p.Options))
-	h := th + n*(rowH+rowGap) + panelPadY
+	// Windows' hot keys, the same meaning: Tab the approve option, Esc the
+	// reject one (an empty reject cancels the request).
+	var hints []string
+	if p.Approve != "" {
+		if off, err := registerHotKey(keyTab, func() { c.choose(c.prompt.Approve) }); err == nil {
+			c.keys = append(c.keys, off)
+			hints = append(hints, "Tab 승인")
+		}
+	}
+	if off, err := registerHotKey(keyEscape, func() { c.choose(c.prompt.Reject) }); err == nil {
+		c.keys = append(c.keys, off)
+		hints = append(hints, "Esc 취소")
+	}
+	extra := 0.0
+	if len(hints) > 0 {
+		extra = hintH
+	}
+	h := th + n*(rowH+rowGap) + panelPadY + extra
 	work := workArea()
 	frame := nsRect{nsPoint{work.Origin.X + (work.Size.W-width)/2, work.Origin.Y + (work.Size.H-h)/2}, nsSize{width, h}}
 	// Rows are their own panels above the card, so each has its own button.
@@ -180,5 +212,10 @@ func (c *macApproval) show(p approvalPrompt) {
 		y := frame.Origin.Y + h - th - (float64(i)+1)*(rowH+rowGap)
 		row.showAt(nsRect{nsPoint{frame.Origin.X + panelPadX, y}, nsSize{width - 2*panelPadX, rowH}})
 		c.rows = append(c.rows, row)
+	}
+	if len(hints) > 0 {
+		c.hint.Send(sel("setStringValue:"), nsString(strings.Join(hints, " · ")))
+		sendSetRect(c.hint, sel("setFrame:"), nsRect{nsPoint{panelPadX, panelPadY / 2}, nsSize{width - 2*panelPadX, hintH - 4}})
+		c.hint.Send(sel("setHidden:"), false)
 	}
 }
