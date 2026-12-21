@@ -117,10 +117,12 @@ func TestGuardStopsAgents(t *testing.T) {
 				t.Fatal(err)
 			}
 			r.Close()
+			// Wait for the pid and for its own group: the child calls setpgrp
+			// just after the script has written $!.
 			var agent int
-			for range 50 {
+			for range 150 {
 				if b, err := os.ReadFile(pidFile); err == nil {
-					if agent, _ = strconv.Atoi(strings.TrimSpace(string(b))); agent > 0 {
+					if agent, _ = strconv.Atoi(strings.TrimSpace(string(b))); agent > 0 && syscall.Kill(-agent, 0) == nil {
 						break
 					}
 				}

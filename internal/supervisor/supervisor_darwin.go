@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/IMSVAI/libredive/internal/applog"
 	"github.com/IMSVAI/libredive/internal/localipc"
 	"github.com/IMSVAI/libredive/internal/paddock"
 )
@@ -86,6 +87,12 @@ func Start(ctx context.Context, bin, state string) (*Supervisor, error) {
 	cmd := exec.Command(self, "paddock-guard", filepath.Join(bin, "paddock"), "daemon", "--host", s.Endpoint, "--state", filepath.Join(state, "paddock-managed.json"))
 	cmd.Dir = bin
 	cmd.ExtraFiles = []*os.File{r} // fd 3 in the guard
+	// paddock's own messages (it keeps the agents' stderr in its events,
+	// not here) go to ~/Library/Logs/Libredive/paddock.log.
+	if f := applog.Open("paddock.log"); f != nil {
+		cmd.Stdout, cmd.Stderr = f, f
+		defer f.Close() // the guard has its own copy once started
+	}
 	// Its own process group, so stopping it stops the agents paddock started.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	err = cmd.Start()

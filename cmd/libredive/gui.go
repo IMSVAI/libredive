@@ -11,13 +11,21 @@ import (
 	"github.com/IMSVAI/libredive/internal/agents"
 	"github.com/IMSVAI/libredive/internal/app"
 	"github.com/IMSVAI/libredive/internal/appdir"
+	"github.com/IMSVAI/libredive/internal/applog"
 	"github.com/IMSVAI/libredive/internal/desktop"
 	"github.com/IMSVAI/libredive/internal/escwatch"
 	"github.com/IMSVAI/libredive/internal/paddock"
 	"github.com/IMSVAI/libredive/internal/supervisor"
+	"github.com/IMSVAI/libredive/internal/updater"
 )
 
 func runGUI(args []string) error {
+	// macOS: ~/Library/Logs/Libredive/libredive.log (an app opened from
+	// Finder has no terminal). Nothing changes on Windows.
+	if f := applog.Start("libredive.log"); f != nil {
+		defer f.Close()
+		log.Printf("Libredive %s starting", updater.Version)
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		return err
