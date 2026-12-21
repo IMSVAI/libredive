@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"image"
 	"net"
 	"net/http"
 	"os"
@@ -28,6 +29,13 @@ func TestMain(m *testing.M) {
 			os.Exit(1)
 		}
 		fmt.Fprintln(os.Stderr, "overlay self-test: ok")
+	}
+	if os.Getenv("LIBREDIVE_TEST_IMAGEPANEL") == "1" {
+		if err := imagePanelSelfTest(); err != nil {
+			fmt.Fprintln(os.Stderr, "image panel self-test:", err)
+			os.Exit(1)
+		}
+		fmt.Fprintln(os.Stderr, "image panel self-test: ok")
 	}
 	if os.Getenv("LIBREDIVE_TEST_PERMHELPER") == "1" {
 		// On the main thread, invisible: the window, its icon view and the
@@ -110,4 +118,27 @@ func webviewSelfTest() error {
 	default:
 		return fmt.Errorf("no message from the page before %v", ctx.Err())
 	}
+}
+
+// imagePanelSelfTest (main thread, invisible) checks that an image panel's
+// picture fills exactly the panel at the agent arrow's and the voice
+// badge's sizes, not an autoresized larger view cropped to its lower left.
+func imagePanelSelfTest() error {
+	if err := initPanels(); err != nil {
+		return err
+	}
+	panelsHidden = true
+	for _, size := range []float64{32, 64} {
+		art := image.NewRGBA(image.Rect(0, 0, int(2*size), int(2*size)))
+		drawAgentArrow(art)
+		p := imagePanel(art, size)
+		p.showAt(nsRect{nsPoint{200, 200}, nsSize{size, size}})
+		view := p.box.Send(sel("subviews")).Send(sel("firstObject"))
+		got := sendGetRect(view, sel("frame"))
+		p.destroy()
+		if got != (nsRect{Size: nsSize{size, size}}) {
+			return fmt.Errorf("%v-point panel: image view %+v", size, got)
+		}
+	}
+	return nil
 }

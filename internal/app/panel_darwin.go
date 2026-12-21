@@ -243,7 +243,10 @@ func imagePanel(img image.Image, size float64) *panel {
 	runtime.KeepAlive(data)
 	nsImage := cls("NSImage").Send(sel("alloc")).Send(sel("initWithData:"), nsData)
 	sendSize(nsImage, sel("setSize:"), nsSize{size, size})
-	view := sendInitFrame(cls("NSImageView").Send(sel("alloc")), sel("initWithFrame:"), nsRect{Size: nsSize{size, size}})
+	// Start at the box's own size: the autoresizing mask then keeps the
+	// view exactly as large as the panel (a size×size view in the 10×10 box
+	// grew to size+22, showing only the image's lower left part).
+	view := sendInitFrame(cls("NSImageView").Send(sel("alloc")), sel("initWithFrame:"), sendGetRect(p.box, sel("bounds")))
 	view.Send(sel("setImage:"), nsImage)
 	view.Send(sel("setImageScaling:"), uint(3)) // proportionally up or down
 	view.Send(sel("setAutoresizingMask:"), uint(2|16))
