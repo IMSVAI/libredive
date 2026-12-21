@@ -1,4 +1,5 @@
 import {channelsEnabled,chatTitle,firstUserTitle,isLiveMessage,sessionKey,sessionTitle,uniqueSessions} from "./chat-order";
+import {MacUpdateNotice} from "./UpdatePanel";
 import {MacPermissionsNotice} from "./MacPermissions";
 import {VoiceActivity} from "./voice-activity";
 import {useDictation} from "./dictation";
@@ -339,6 +340,7 @@ function Workspace({appearance,ready,general}:{general?:Instance;appearance:Retu
           <button className="dictation-dismiss" aria-label="Dismiss voice error" onClick={voice.clearError}>×</button>
         </div>}
         <MacPermissionsNotice onOpen={()=>setSettings("general")}/>
+        <MacUpdateNotice/>
         <ChannelHeader channel={header} onSettings={dictating?undefined:()=>setSettings("general")}/>
         {active?<>
               <div className="conversation-head">
