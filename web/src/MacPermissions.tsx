@@ -102,6 +102,8 @@ export function MacPermissionsCard(){
         4. Reopen Libredive when it asks: macOS applies a permission to a running app only after a restart.<br/>
         Accessibility also covers Input Monitoring: once Libredive may use the keyboard and mouse, it may watch
         for Esc pressed twice too, and that line turns to allowed on its own.
+        <br/>Libredive listed twice, or an entry that stays on but does not work? An earlier build left it: select
+        it, click −, then add Libredive again as above.
         {state.adHoc && <><br/>This build is signed ad hoc, so each new build is a new app to macOS: after
           updating, turn Libredive off and on again in each list, or remove it with − and drag it in again.</>}
       </div>}

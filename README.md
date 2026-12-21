@@ -30,6 +30,10 @@ You can also type a request in chat without downloading a speech model.
 
 The design notes (in Korean) are in [docs/DESIGN.md](docs/DESIGN.md).
 
+### macOS permissions
+
+On a Mac, Libredive (bundle ID `kr.co.imsvai.libredive`) needs **Screen & System Audio Recording** and **Accessibility** in System Settings → Privacy & Security; Accessibility also covers Input Monitoring, and the microphone is asked for on first use. Settings → General in the app walks through it. Test builds before the bundle ID was settled used `com.imsvai.libredive`, and ad hoc builds change identity on every build, so a list can show Libredive twice or an entry that is on but has no effect. Select the stale entry and click −, then add Libredive again. In Terminal, `tccutil reset All com.imsvai.libredive` removes every grant of the old ID at once (it does not touch `kr.co.imsvai.libredive`).
+
 ## Build from source
 
 Use PowerShell on x64 Windows with Git, Go 1.27.5 or later, Node.js 22.12+ with npm, `curl.exe`, and `tar.exe` on your PATH. Install Visual Studio Build Tools with the x64 C++ toolchain, Windows SDK, CMake, and Ninja. The [Vulkan build script](third_party/whisper/vulkan.ps1) expects Build Tools at `C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools`.
