@@ -168,10 +168,10 @@ func registerDelegate() error {
 		}},
 		{Cmd: sel("webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:"), Fn: func(_ objc.ID, _ objc.SEL, _, message, _ objc.ID, done objc.Block) {
 			alert(goString(message), false)
-			done.Invoke()
+			callBlock(done)
 		}},
 		{Cmd: sel("webView:runJavaScriptConfirmPanelWithMessage:initiatedByFrame:completionHandler:"), Fn: func(_ objc.ID, _ objc.SEL, _, message, _ objc.ID, done objc.Block) {
-			done.Invoke(alert(goString(message), true))
+			callBlock(done, boolArg(alert(goString(message), true)))
 		}},
 		// <input type=file> for attachments.
 		{Cmd: sel("webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:"), Fn: func(_ objc.ID, _ objc.SEL, _, params, _ objc.ID, done objc.Block) {
@@ -180,10 +180,10 @@ func registerDelegate() error {
 			panel.Send(sel("setCanChooseDirectories:"), false)
 			panel.Send(sel("setAllowsMultipleSelection:"), objc.Send[bool](params, sel("allowsMultipleSelection")))
 			if objc.Send[int](panel, sel("runModal")) == 1 { // NSModalResponseOK
-				done.Invoke(panel.Send(sel("URLs")))
+				callBlock(done, uintptr(panel.Send(sel("URLs"))))
 				return
 			}
-			done.Invoke(objc.ID(0))
+			callBlock(done, 0)
 		}},
 		// Dictation's getUserMedia, for the app's own page only. macOS still
 		// asks the person (NSMicrophoneUsageDescription in Info.plist).
@@ -193,7 +193,7 @@ func registerDelegate() error {
 				sameHost(current.start, goString(origin.Send(sel("host"))), objc.Send[int](origin, sel("port"))) {
 				decision = 1 // WKPermissionDecisionGrant
 			}
-			decide.Invoke(decision)
+			callBlock(decide, uintptr(decision))
 		}},
 	})
 	if err != nil {
