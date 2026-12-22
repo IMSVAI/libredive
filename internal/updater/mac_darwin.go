@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -15,8 +18,8 @@ import (
 
 // Mac checks GitHub Releases for a newer Libredive and, when asked, opens the
 // release page in the browser; there is no download or install from the app
-// (the notarized dmg is installed by hand). It reuses the Windows updater's
-// release lookup, tags and channels.
+// (the notarized dmg is installed by hand). It uses the Windows updater's
+// tags and channels, and also macOS-only releases (macTagPattern).
 type Mac struct {
 	*Updater
 	page string // the release page of the newer version
@@ -105,7 +108,7 @@ func (m *Mac) Check(ctx context.Context) (Status, error) {
 	m.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	r, err := m.latest(ctx, status.Channel)
+	r, err := m.macLatest(ctx, status.Channel)
 	status = Status{Current: Version, Channel: status.Channel, CheckedAt: time.Now().UTC().Format(time.RFC3339)}
 	page := ""
 	if err == nil && r.Tag != "" {
@@ -121,11 +124,67 @@ func (m *Mac) Check(ctx context.Context) (Status, error) {
 	return status, err
 }
 
+// macTagPattern names a macOS-only release: a prerelease whose tag starts
+// with "macos-", so the Windows updater never picks it (stable reads
+// /releases/latest, which skips prereleases, and nightly takes only
+// "nightly-" tags). Its channel is the part after "macos-".
+var macTagPattern = regexp.MustCompile("^macos-(stable|nightly)-([0-9]{6}-[a-f0-9]{7,40})$")
+
+// macLatest lists recent releases and returns the newest valid one for
+// channel with a macOS dmg: a release shared with Windows or a macOS-only
+// one, whichever was built last. None is not an error.
+func (m *Mac) macLatest(ctx context.Context, channel string) (release, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, api+"?per_page=100", nil)
+	if err != nil {
+		return release{}, err
+	}
+	request.Header.Set("Accept", "application/vnd.github+json")
+	response, err := m.http.Do(request)
+	if err != nil {
+		return release{}, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return release{}, fmt.Errorf("GitHub Releases HTTP %d", response.StatusCode)
+	}
+	var list []release
+	if err = json.NewDecoder(io.LimitReader(response.Body, 8<<20)).Decode(&list); err != nil {
+		return release{}, err
+	}
+	var best release
+	var bestStamp int64
+	for _, r := range list {
+		probe := Status{Channel: channel}
+		page, err := macRelease(r, &probe)
+		if err != nil || page == "" {
+			continue // another channel, no dmg, or malformed
+		}
+		if stamp := buildStamp(r.Body); stamp > bestStamp {
+			best, bestStamp = r, stamp
+		}
+	}
+	return best, nil
+}
+
+// buildStamp is the release's "libredive-build: <stamp>" body, or 0.
+func buildStamp(body string) int64 {
+	stamp, err := strconv.ParseInt(strings.TrimSpace(strings.TrimPrefix(body, "libredive-build: ")), 10, 64)
+	if err != nil || stamp <= 0 {
+		return 0
+	}
+	return stamp
+}
+
 // macRelease validates r like the Windows check does (tag, channel, build
-// time); only a release with its arm64 dmg is offered, by its page.
+// time); only a release with its arm64 dmg is offered, by its page. A
+// macOS-only release must be a prerelease on either channel.
 func macRelease(r release, s *Status) (string, error) {
 	parts := tagPattern.FindStringSubmatch(r.Tag)
-	if r.Draft || parts == nil || parts[1] != s.Channel || r.Prerelease != (s.Channel == ChannelNightly) {
+	shared := parts != nil
+	if !shared {
+		parts = macTagPattern.FindStringSubmatch(r.Tag)
+	}
+	if r.Draft || parts == nil || parts[1] != s.Channel || (shared && r.Prerelease != (s.Channel == ChannelNightly)) || (!shared && !r.Prerelease) {
 		return "", errors.New("invalid release channel or tag")
 	}
 	dmg := "Libredive-" + parts[2] + "-arm64.dmg"
@@ -144,8 +203,8 @@ func macRelease(r release, s *Status) (string, error) {
 	page := "https://github.com/IMSVAI/libredive/releases/tag/" + r.Tag
 	s.Latest = parts[2]
 	built, _ := strconv.ParseInt(BuiltAt, 10, 64)
-	stamp, err := strconv.ParseInt(strings.TrimSpace(strings.TrimPrefix(r.Body, "libredive-build: ")), 10, 64)
-	if err != nil || stamp <= 0 {
+	stamp := buildStamp(r.Body)
+	if stamp == 0 {
 		return "", errors.New("invalid release build time")
 	}
 	s.Available = s.Latest != Version && stamp > built

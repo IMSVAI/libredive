@@ -109,3 +109,17 @@ func TestSetupGreeting(t *testing.T) {
 		}
 	}
 }
+
+// Windows never picks a macOS-only prerelease: stable reads only
+// /releases/latest (which skips prereleases), and nightly ignores tags that
+// do not start with "nightly-".
+func TestWindowsIgnoresMacOnly(t *testing.T) {
+	r := release{Tag: "macos-nightly-261224-eeeeeee", Prerelease: true}
+	if tagPattern.MatchString(r.Tag) || strings.HasPrefix(r.Tag, "nightly-") {
+		t.Fatal("a macOS-only tag would pass the Windows nightly filter")
+	}
+	s := Status{Channel: ChannelNightly}
+	if _, err := (&Updater{}).check(r, &s); err == nil {
+		t.Fatal("Windows accepted a macOS-only release")
+	}
+}

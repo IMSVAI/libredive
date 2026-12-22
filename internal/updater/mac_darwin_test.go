@@ -10,23 +10,33 @@ import (
 	"testing"
 )
 
+// fakeGitHub serves the release list the Mac check reads: list when set,
+// else body as the only release.
 type fakeGitHub struct {
-	body  string
-	calls int
+	body, list string
+	calls      int
 }
 
 func (f *fakeGitHub) RoundTrip(r *http.Request) (*http.Response, error) {
 	f.calls++
-	if r.URL.String() != api+"/latest" {
+	if r.URL.String() != api+"?per_page=100" {
 		return &http.Response{StatusCode: 404, Body: io.NopCloser(strings.NewReader("")), Request: r}, nil
 	}
-	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(f.body)), Header: http.Header{}, Request: r}, nil
+	list := f.list
+	if list == "" {
+		list = "[" + f.body + "]"
+	}
+	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(list)), Header: http.Header{}, Request: r}, nil
 }
 
 func stableRelease(tag, dmg string, built int) string {
+	return releaseJSON(tag, dmg, "libredive-build: "+itoa(built), false)
+}
+
+func releaseJSON(tag, asset, body string, prerelease bool) string {
 	b, _ := json.Marshal(map[string]any{
-		"tag_name": tag, "body": "libredive-build: " + itoa(built),
-		"assets": []map[string]any{{"name": dmg, "size": 1000, "browser_download_url": assets + tag + "/" + dmg}},
+		"tag_name": tag, "body": body, "prerelease": prerelease,
+		"assets": []map[string]any{{"name": asset, "size": 1000, "browser_download_url": assets + tag + "/" + asset}},
 	})
 	return string(b)
 }
@@ -89,5 +99,45 @@ func TestMacRelease(t *testing.T) {
 	json.Unmarshal([]byte(stableRelease("nightly-261221-ccccccc", "Libredive-261221-ccccccc-arm64.dmg", 300)), &r)
 	if _, err := macRelease(r, &s); err == nil {
 		t.Fatal("a nightly tag was accepted on stable")
+	}
+}
+
+// A macOS-only prerelease (macos-<channel>-...) is offered on its channel
+// next to releases shared with Windows; the newest build wins.
+func TestMacOnlyRelease(t *testing.T) {
+	Version, BuiltAt = "261201-aaaaaaa", "100"
+	defer func() { Version, BuiltAt = "dev", "0" }()
+	shared := stableRelease("stable-261220-bbbbbbb", "Libredive-261220-bbbbbbb-arm64.dmg", 200)
+	macOnly := releaseJSON("macos-stable-261222-ccccccc", "Libredive-261222-ccccccc-arm64.dmg", "libredive-build: 300", true)
+	windowsOnly := releaseJSON("stable-261223-ddddddd", "libredive-setup-x64.exe", "libredive-build: 400", false)
+	nightlyMac := releaseJSON("macos-nightly-261224-eeeeeee", "Libredive-261224-eeeeeee-arm64.dmg", "libredive-build: 500", true)
+	badBody := releaseJSON("macos-stable-261225-fffffff", "Libredive-261225-fffffff-arm64.dmg", "libredive-build: 600\nnotes", true)
+	notPre := releaseJSON("macos-stable-261226-1111111", "Libredive-261226-1111111-arm64.dmg", "libredive-build: 700", false)
+
+	check := func(channel string, list ...string) (Status, string) {
+		m := NewMac(t.TempDir())
+		m.status.Channel = channel
+		m.http.Transport = &fakeGitHub{list: "[" + strings.Join(list, ",") + "]"}
+		s, err := m.Check(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s, m.page
+	}
+	s, page := check(ChannelStable, windowsOnly, shared, macOnly, nightlyMac, badBody, notPre)
+	if !s.Available || s.Latest != "261222-ccccccc" || page != "https://github.com/IMSVAI/libredive/releases/tag/macos-stable-261222-ccccccc" {
+		t.Fatal("newest macOS-only stable not chosen", s, page)
+	}
+	s, _ = check(ChannelStable, windowsOnly, shared)
+	if s.Latest != "261220-bbbbbbb" {
+		t.Fatal("the shared release stopped working", s)
+	}
+	s, page = check(ChannelNightly, shared, macOnly, nightlyMac)
+	if s.Latest != "261224-eeeeeee" || page != "https://github.com/IMSVAI/libredive/releases/tag/macos-nightly-261224-eeeeeee" {
+		t.Fatal("nightly channel", s, page)
+	}
+	s, page = check(ChannelStable, badBody, notPre, windowsOnly)
+	if s.Available || page != "" || s.Latest != "" {
+		t.Fatal("an invalid macOS-only release was offered", s, page)
 	}
 }
